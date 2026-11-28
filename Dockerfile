@@ -1,10 +1,11 @@
 FROM php:8.2-apache
 
-# Install PDO MySQL & MySQLi extensions
-RUN docker-php-ext-install pdo pdo_mysql mysqli
-
-# Enable Apache mod_rewrite
-RUN a2enmod rewrite
+# Install PDO MySQL, MySQLi, and built-in MariaDB server (fallback when no external DB_HOST is set)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mariadb-server \
+    && rm -rf /var/lib/apt/lists/* \
+    && docker-php-ext-install pdo pdo_mysql mysqli \
+    && a2enmod rewrite
 
 # Set working directory
 WORKDIR /var/www/html
@@ -12,11 +13,13 @@ WORKDIR /var/www/html
 # Copy project files into container
 COPY . /var/www/html/
 
-# Set proper permissions for Apache
+# Set proper permissions for Apache and entrypoint
 RUN chown -R www-data:www-data /var/www/html \
-    && chmod -R 755 /var/www/html
+    && chmod -R 755 /var/www/html \
+    && sed -i 's/\r$//' /var/www/html/docker-entrypoint.sh \
+    && chmod +x /var/www/html/docker-entrypoint.sh
 
-# Configure Apache to listen on $PORT if provided (Render / Railway), defaulting to 80
+# Configure Apache VirtualHost
 RUN echo '<VirtualHost *:${PORT:-80}>\n\
     DocumentRoot /var/www/html\n\
     <Directory /var/www/html>\n\
@@ -27,4 +30,4 @@ RUN echo '<VirtualHost *:${PORT:-80}>\n\
 
 EXPOSE 80
 
-CMD ["sh", "-c", "sed -i \"s/80/${PORT:-80}/g\" /etc/apache2/ports.conf /etc/apache2/sites-available/000-default.conf && apache2-foreground"]
+CMD ["/var/www/html/docker-entrypoint.sh"]
