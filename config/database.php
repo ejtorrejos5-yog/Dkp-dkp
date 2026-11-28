@@ -6,10 +6,17 @@ $username = getenv('DB_USER')     ?: (getenv('MYSQLUSER')     ?: 'root');
 $password = getenv('DB_PASS')     !== false ? getenv('DB_PASS') : (getenv('MYSQLPASSWORD') !== false ? getenv('MYSQLPASSWORD') : '');
 
 try {
-    $pdo = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbname` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    $pdo->exec("USE `$dbname`");
+    try {
+        // Connect directly to target database (works on managed cloud MySQL where CREATE DATABASE may be restricted)
+        $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4", $username, $password);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    } catch (PDOException $e) {
+        // Fallback for local/fresh servers: create the database if it doesn't exist yet
+        $pdo = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $username, $password);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbname` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $pdo->exec("USE `$dbname`");
+    }
 
     // Ensure base tables exist on fresh cloud/Docker databases
     $pdo->exec("CREATE TABLE IF NOT EXISTS `brackets` (
@@ -178,6 +185,13 @@ try {
     )");
 
 } catch(PDOException $e) {
+    $isApi = (strpos($_SERVER['REQUEST_URI'] ?? '', '/api/') !== false);
+    if ($isApi) {
+        http_response_code(500);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => 'Database connection failed: ' . $e->getMessage()]);
+        exit;
+    }
     die("Connection failed: " . $e->getMessage());
 }
 

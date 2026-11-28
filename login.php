@@ -265,45 +265,62 @@ function switchAuthTab(tab) {
   document.getElementById('registerForm').classList.toggle('active', tab === 'register');
 }
 
+async function postAuth(action, payload, btn) {
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Please wait...';
+  try {
+    const res = await fetch(`api/auth.php?action=${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const raw = await res.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch (_) {
+      throw new Error(raw || `Server error (${res.status})`);
+    }
+    if (!res.ok || data.error) {
+      throw new Error(data.error || `Request failed (${res.status})`);
+    }
+    return data;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+  }
+}
+
 async function handleLogin(e) {
   e.preventDefault();
   clearAlert();
+  const btn = e.target.querySelector('button[type="submit"]');
   const username = document.getElementById('loginUsername').value.trim();
   const password = document.getElementById('loginPassword').value;
-  const res = await fetch('api/auth.php?action=login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  });
-  const data = await res.json();
-  if (!res.ok || data.error) {
-    showAlert(data.error || 'Login failed', 'error');
-    return;
+  try {
+    await postAuth('login', { username, password }, btn);
+    showAlert('Login successful! Redirecting...', 'success');
+    window.location.href = 'index.php';
+  } catch (err) {
+    showAlert(err.message || 'Login failed', 'error');
   }
-  showAlert('Login successful! Redirecting...', 'success');
-  window.location.href = 'index.php';
 }
 
 async function handleRegister(e) {
   e.preventDefault();
   clearAlert();
+  const btn = e.target.querySelector('button[type="submit"]');
   const full_name        = document.getElementById('regFullName').value.trim();
   const username         = document.getElementById('regUsername').value.trim();
   const password         = document.getElementById('regPassword').value;
   const confirm_password = document.getElementById('regConfirm').value;
 
-  const res = await fetch('api/auth.php?action=register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ full_name, username, password, confirm_password })
-  });
-  const data = await res.json();
-  if (!res.ok || data.error) {
-    showAlert(data.error || 'Registration failed', 'error');
-    return;
+  try {
+    await postAuth('register', { full_name, username, password, confirm_password }, btn);
+    showAlert('Account created! Redirecting...', 'success');
+    window.location.href = 'index.php';
+  } catch (err) {
+    showAlert(err.message || 'Registration failed', 'error');
   }
-  showAlert('Account created! Redirecting...', 'success');
-  window.location.href = 'index.php';
 }
 </script>
 </body>
