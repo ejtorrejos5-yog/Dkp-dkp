@@ -1111,30 +1111,68 @@ body::before {
    RESPONSIVE
 ═══════════════════════════════════════════ */
 @media (max-width: 768px) {
+  .site-header { padding: 0 12px; }
+  .site-header-inner {
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+    gap: 8px;
+  }
+  .brand-logo-wrap { width: 36px; height: 36px; }
+  .brand-title { font-size: 0.9rem; }
+  .brand-sub { font-size: 0.6rem; }
+  .header-time {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px !important;
+  }
+  .header-time .btn-sm {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
+  #headerCategorySelect { display: none; }
   .sidebar { display: none; }
-  .main-content { padding: 16px; }
+  .main-content { padding: 12px; }
   .mobile-nav {
     display: flex !important;
     overflow-x: auto;
     gap: 8px;
-    padding: 12px 16px;
+    padding: 10px 12px;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border-subtle);
     scrollbar-width: none;
+    position: sticky;
+    top: 0;
+    z-index: 900;
   }
   .mobile-nav::-webkit-scrollbar { display: none; }
   .mobile-nav-btn {
     display: flex; align-items: center; gap: 6px;
     white-space: nowrap; flex-shrink: 0;
-    padding: 8px 14px;
+    padding: 7px 13px;
     border-radius: var(--radius-pill);
-    font-size: 0.78rem; font-weight: 600;
+    font-size: 0.76rem; font-weight: 600;
     cursor: pointer; border: 1px solid var(--border-subtle);
     background: var(--bg-elevated); color: var(--txt-secondary);
     transition: var(--transition);
   }
-  .mobile-nav-btn.active { background: rgba(99,102,241,0.2); border-color: rgba(99,102,241,0.4); color: var(--clr-brand-light); }
+  .mobile-nav-btn.active {
+    background: var(--grad-brand);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(236,0,140,0.3);
+  }
   .courts-grid { grid-template-columns: 1fr; }
+  .stats-row { gap: 10px; }
+  .stat-mini { padding: 12px; }
+  .stat-mini-val { font-size: 1.4rem; }
+  .card-body { padding: 14px; overflow-x: auto; }
+  .history-match { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
+  .h-meta { flex-direction: row; justify-content: space-between; }
+  .page-title { font-size: 1.25rem; }
+  .playoff-bracket { grid-template-columns: 1fr !important; }
 }
 .mobile-nav { display: none; }
 
