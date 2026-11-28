@@ -130,7 +130,7 @@ $endOfCentral = pack(
 
 $zipBinary = $localData . $centralDir . $endOfCentral;
 
-if (ob_get_level()) {
+while (ob_get_level() > 0) {
     ob_end_clean();
 }
 

@@ -10,6 +10,8 @@ $userName = htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username'] ?? 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dinking Problems — Pickleball Tournament System</title>
 <link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ec008c">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -546,6 +548,9 @@ a { color: inherit; text-decoration: none; }
             <a href="download.php" class="btn btn-ghost btn-lg">
               <i class="fas fa-file-zipper"></i> Download System (.ZIP)
             </a>
+            <button type="button" id="installAppBtn" class="btn btn-ghost btn-lg" style="display:none;" onclick="installPwaApp()">
+              <i class="fas fa-mobile-screen-button"></i> Install App
+            </button>
           </div>
           <div class="hero-highlights">
             <span><i class="fas fa-check-circle"></i> Live Court Queue</span>
@@ -705,5 +710,27 @@ a { color: inherit; text-decoration: none; }
   </div>
 </footer>
 
+<script>
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.getElementById('installAppBtn');
+  if (btn) btn.style.display = 'inline-flex';
+});
+
+async function installPwaApp() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  const btn = document.getElementById('installAppBtn');
+  if (btn) btn.style.display = 'none';
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
 </body>
 </html>

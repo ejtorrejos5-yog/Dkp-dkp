@@ -1,0 +1,24 @@
+{
+  "name": "Dinking Problems — Pickleball Tournament",
+  "short_name": "DKP Tournament",
+  "description": "Pickleball tournament management for courts, brackets, round robin, standings, and playoffs.",
+  "start_url": "./landing.php",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0c1d",
+  "theme_color": "#ec008c",
+  "icons": [
+    {
+      "src": "./assets/logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
