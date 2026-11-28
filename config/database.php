@@ -1,5 +1,5 @@
 <?php
-$host     = getenv('DB_HOST')     ?: (getenv('MYSQLHOST')     ?: 'localhost');
+$host     = getenv('DB_HOST')     ?: (getenv('MYSQLHOST')     ?: '127.0.0.1');
 $port     = getenv('DB_PORT')     ?: (getenv('MYSQLPORT')     ?: '3306');
 $dbname   = getenv('DB_NAME')     ?: (getenv('MYSQLDATABASE') ?: 'pickleball_tournament');
 $username = getenv('DB_USER')     ?: (getenv('MYSQLUSER')     ?: 'root');
