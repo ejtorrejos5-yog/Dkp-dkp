@@ -57,8 +57,16 @@ switch ($method) {
             echo json_encode(['message' => 'Team restored to active bracket!']);
             break;
         }
-        http_response_code(400);
-        echo json_encode(['error' => 'Invalid action']);
+        $player1 = trim($data['player1'] ?? '');
+        $player2 = trim($data['player2'] ?? '');
+        if ($player1 === '' || $player2 === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Player 1 and Player 2 names are required']);
+            break;
+        }
+        $stmt = $pdo->prepare("UPDATE teams SET player1 = ?, player2 = ? WHERE id = ? AND user_id = ?");
+        $stmt->execute([$player1, $player2, $data['id'], $userId]);
+        echo json_encode(['message' => 'Team updated successfully']);
         break;
 
     case 'DELETE':

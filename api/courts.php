@@ -179,7 +179,12 @@ switch ($method) {
         if (empty($data['id'])) { http_response_code(400); echo json_encode(['error' => 'Court ID is required']); break; }
 
         $fields = []; $params = [];
-        if (!empty($data['name']))   { $fields[] = "name = ?";   $params[] = $data['name']; }
+        if (array_key_exists('name', $data)) {
+            $newName = trim((string)$data['name']);
+            if ($newName === '') { http_response_code(400); echo json_encode(['error' => 'Court name cannot be empty']); break; }
+            $fields[] = "name = ?";
+            $params[] = $newName;
+        }
         if (!empty($data['status'])) { $fields[] = "status = ?"; $params[] = $data['status']; }
         if (array_key_exists('bracket_id', $data)) {
             $newBracket = !empty($data['bracket_id']) ? $data['bracket_id'] : null;

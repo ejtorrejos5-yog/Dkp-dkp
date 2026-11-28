@@ -19,13 +19,16 @@ try {
     }
 
     // Ensure base tables exist on fresh cloud/Docker databases
+    $bracketsExisted = (bool)$pdo->query("SHOW TABLES LIKE 'brackets'")->fetchColumn();
     $pdo->exec("CREATE TABLE IF NOT EXISTS `brackets` (
         `id` INT AUTO_INCREMENT PRIMARY KEY,
         `name` VARCHAR(10) NOT NULL UNIQUE,
         `game_limit` INT DEFAULT 10,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
-    $pdo->exec("INSERT IGNORE INTO `brackets` (`name`) VALUES ('A'), ('B'), ('C'), ('D')");
+    if (!$bracketsExisted) {
+        $pdo->exec("INSERT IGNORE INTO `brackets` (`name`) VALUES ('A'), ('B'), ('C'), ('D')");
+    }
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS `courts` (
         `id` INT AUTO_INCREMENT PRIMARY KEY,

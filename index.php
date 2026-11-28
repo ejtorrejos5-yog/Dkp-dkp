@@ -1,7 +1,7 @@
 <?php
 session_start();
 if (empty($_SESSION['user_id'])) {
-    header('Location: login.php');
+    header('Location: landing.php');
     exit;
 }
 $loggedInName = htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User', ENT_QUOTES, 'UTF-8');
@@ -555,6 +555,9 @@ body::before {
   font-weight: 800;
   font-size: 0.85rem;
   flex-shrink: 0;
+  background: rgba(99,102,241,0.2);
+  color: var(--clr-brand-light);
+  border: 1px solid rgba(99,102,241,0.3);
 }
 .ba-A { background: rgba(99,102,241,0.2);  color: var(--clr-brand-light); border: 1px solid rgba(99,102,241,0.3); }
 .ba-B { background: rgba(16,185,129,0.2);  color: #34d399;                border: 1px solid rgba(16,185,129,0.3); }
@@ -592,14 +595,15 @@ body::before {
 .filter-pill.pill-active-B    { background: rgba(16,185,129,0.2);  border-color: rgba(16,185,129,0.4); color: #34d399; }
 .filter-pill.pill-active-C    { background: rgba(245,158,11,0.2);  border-color: rgba(245,158,11,0.4); color: #fbbf24; }
 .filter-pill.pill-active-D    { background: rgba(239,68,68,0.2);   border-color: rgba(239,68,68,0.4);  color: #f87171; }
+.filter-pill.pill-active-custom { background: rgba(236,0,140,0.2); border-color: rgba(236,0,140,0.4); color: var(--clr-pink-light); }
 
 /* ═══════════════════════════════════════════
    COURT CARDS (grid layout)
 ═══════════════════════════════════════════ */
 .courts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 22px;
 }
 
 .court-card {
@@ -633,7 +637,7 @@ body::before {
 
 /* Court top bar */
 .court-top {
-  padding: 16px 18px 12px;
+  padding: 18px 22px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -699,7 +703,7 @@ body::before {
 
 /* Court live players display */
 .court-live {
-  padding: 14px 18px;
+  padding: 18px 22px;
   border-top: 1px solid rgba(239,68,68,0.2);
   background: rgba(239,68,68,0.05);
 }
@@ -732,8 +736,8 @@ body::before {
 .court-vs-team {
   flex: 1;
   font-weight: 700;
-  font-size: 0.85rem;
-  line-height: 1.3;
+  font-size: 0.95rem;
+  line-height: 1.35;
 }
 .court-vs-sep {
   font-size: 0.7rem;
@@ -741,6 +745,47 @@ body::before {
   color: var(--txt-muted);
   letter-spacing: 1px;
   flex-shrink: 0;
+}
+.court-team-pick-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.court-team-pick-btn {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--txt-primary);
+  transition: var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.court-team-pick-btn.team1 {
+  border-color: rgba(99,102,241,0.35);
+  background: rgba(99,102,241,0.12);
+  color: var(--clr-brand-light);
+}
+.court-team-pick-btn.team1:hover {
+  background: rgba(99,102,241,0.25);
+  border-color: var(--clr-brand-light);
+  transform: translateY(-1px);
+}
+.court-team-pick-btn.team2 {
+  border-color: rgba(245,158,11,0.35);
+  background: rgba(245,158,11,0.12);
+  color: var(--clr-amber);
+}
+.court-team-pick-btn.team2:hover {
+  background: rgba(245,158,11,0.25);
+  border-color: var(--clr-amber);
+  transform: translateY(-1px);
 }
 
 /* Court action bar */
@@ -925,6 +970,135 @@ body::before {
   letter-spacing: -1px !important;
   padding: 16px 8px !important;
   border-radius: var(--radius-md) !important;
+}
+/* Record result picker UI */
+.rr-stack { display: flex; flex-direction: column; gap: 10px; }
+.rr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.rr-row.is-win {
+  border-color: rgba(16,185,129,0.4);
+  background: rgba(16,185,129,0.08);
+}
+.rr-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.rr-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+.rr-badge-win { background: rgba(16,185,129,0.22); color: var(--clr-green); }
+.rr-badge-lose { background: rgba(148,163,184,0.18); color: var(--txt-muted); }
+.rr-team-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--txt-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rr-score-val {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--txt-primary);
+  flex-shrink: 0;
+  min-width: 28px;
+  text-align: right;
+}
+.rr-change-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--txt-primary);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: var(--transition);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.rr-change-btn:hover {
+  background: var(--bg-elevated);
+  border-color: var(--clr-brand-light);
+}
+.rr-section-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--txt-muted);
+  margin-top: 14px;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.rr-game-to-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.rr-game-to-btn {
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--txt-primary);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.rr-game-to-btn.active {
+  background: var(--clr-green);
+  border-color: var(--clr-green);
+  color: #fff;
+}
+.rr-lose-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.rr-lose-btn {
+  padding: 11px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--txt-primary);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.rr-lose-btn:hover {
+  border-color: var(--clr-brand-light);
+  background: rgba(99,102,241,0.15);
+}
+.rr-lose-btn.active {
+  background: var(--grad-brand);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(99,102,241,0.35);
 }
 .vs-divider {
   font-size: 1.1rem;
@@ -1592,6 +1766,9 @@ body::before {
           <button class="btn btn-ghost btn-sm" onclick="openGameLimitModal()" title="Configure maximum games per team before starting">
             <i class="fas fa-sliders"></i> Game Limit
           </button>
+          <button class="btn btn-ghost btn-sm" onclick="openAddBracketModal()" title="Add a new bracket">
+            <i class="fas fa-folder-plus"></i> Add Bracket
+          </button>
           <button class="btn btn-brand" onclick="openModal('addTeamModal')">
             <i class="fas fa-user-plus"></i> Add Team
           </button>
@@ -1795,6 +1972,32 @@ body::before {
   </div>
 </div>
 
+<!-- Edit Court -->
+<div class="modal fade" id="editCourtModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(99,102,241,0.2);color:var(--clr-brand-light);"><i class="fas fa-pen"></i></span>
+          Edit Court
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editCourtId">
+        <div class="mb-2">
+          <label class="form-label">Court Name / Number</label>
+          <input type="text" class="form-control" id="editCourtName" placeholder="e.g., Court 1" autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" onclick="saveCourtEdit()"><i class="fas fa-save"></i> Save Changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Court Match History Modal -->
 <div class="modal fade" id="courtHistoryModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -1811,6 +2014,36 @@ body::before {
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Bracket -->
+<div class="modal fade" id="addBracketModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(99,102,241,0.2);color:var(--clr-brand-light);"><i class="fas fa-folder-plus"></i></span>
+          Add Bracket
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">Bracket Name / Letter</label>
+          <input type="text" class="form-control" id="newBracketName" maxlength="10" placeholder="e.g., E, F, G" autocomplete="off">
+          <small class="text-muted d-block mt-1">Enter a letter or short name (max 10 characters).</small>
+        </div>
+        <div class="mt-3 pt-3" style="border-top:1px solid var(--border-subtle);">
+          <label class="form-label" style="margin-bottom:8px;">Existing Brackets</label>
+          <div id="manageBracketsList" style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" onclick="addBracket()"><i class="fas fa-save"></i> Save Bracket</button>
       </div>
     </div>
   </div>
@@ -1860,6 +2093,42 @@ body::before {
   </div>
 </div>
 
+<!-- Edit Team -->
+<div class="modal fade" id="editTeamModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(99,102,241,0.2);color:var(--clr-brand-light);"><i class="fas fa-pen"></i></span>
+          Edit Player Names
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editTeamId">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label class="form-label">Player 1</label>
+            <input type="text" class="form-control" id="editPlayer1" placeholder="Enter Player 1 name" autocomplete="off">
+          </div>
+          <div>
+            <label class="form-label">Player 2</label>
+            <input type="text" class="form-control" id="editPlayer2" placeholder="Enter Player 2 name" autocomplete="off">
+          </div>
+        </div>
+        <div style="margin-top:16px;padding:12px;background:var(--bg-elevated);border-radius:var(--radius-sm);border:1px solid var(--border-subtle);">
+          <div style="font-size:0.75rem;color:var(--txt-muted);margin-bottom:4px;">Preview</div>
+          <div style="font-weight:700;font-size:0.95rem;" id="editTeamPreview">— / —</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" onclick="saveTeamEdit()"><i class="fas fa-save"></i> Save Changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Record Score -->
 <div class="modal fade" id="scoreModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
@@ -1867,33 +2136,21 @@ body::before {
       <div class="modal-header">
         <h5 class="modal-title">
           <span class="modal-icon" style="background:rgba(16,185,129,0.2);color:var(--clr-green);"><i class="fas fa-volleyball"></i></span>
-          Record Score
+          Record result
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="scoreMatchId">
-        <div class="text-center mb-3">
-          <span id="scoreMatchTitle" class="badge bg-dark fs-6 px-3 py-2 border border-secondary" style="font-weight:700;letter-spacing:0.5px;">Matchup</span>
-        </div>
-        <div class="score-input-wrap">
-          <div class="score-team-side">
-            <div class="score-team-label text-brand" id="scoreLabel1">Team 1</div>
-            <input type="number" class="form-control score-num-input" id="team1Score" min="0" placeholder="0">
-          </div>
-          <div class="vs-divider">VS</div>
-          <div class="score-team-side">
-            <div class="score-team-label" style="color:var(--clr-amber);" id="scoreLabel2">Team 2</div>
-            <input type="number" class="form-control score-num-input" id="team2Score" min="0" placeholder="0">
-          </div>
-        </div>
+        <input type="hidden" id="team1Score">
+        <input type="hidden" id="team2Score">
+        <div id="scorePickerContainer"></div>
         <div class="mt-3">
           <label class="form-label">Court Assignment</label>
           <select class="form-select" id="scoreCourt">
             <option value="">No Court Assigned</option>
           </select>
         </div>
-        <div id="scoreResultPreview" style="margin-top:16px;display:none;padding:12px;border-radius:var(--radius-sm);text-align:center;font-weight:700;"></div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
@@ -1980,17 +2237,9 @@ body::before {
       </div>
       <div class="modal-body">
         <input type="hidden" id="playoffMatchId">
-        <div class="score-input-wrap">
-          <div class="score-team-side">
-            <div class="score-team-label text-brand" id="playoffLabel1">Team 1</div>
-            <input type="number" class="form-control score-num-input" id="playoffScore1" min="0" placeholder="0">
-          </div>
-          <div class="vs-divider">VS</div>
-          <div class="score-team-side">
-            <div class="score-team-label" style="color:var(--clr-amber);" id="playoffLabel2">Team 2</div>
-            <input type="number" class="form-control score-num-input" id="playoffScore2" min="0" placeholder="0">
-          </div>
-        </div>
+        <input type="hidden" id="playoffScore1">
+        <input type="hidden" id="playoffScore2">
+        <div id="playoffScorePickerContainer"></div>
         <div class="mt-3">
           <label class="form-label">Court Assignment</label>
           <select class="form-select" id="playoffScoreCourt">
@@ -2574,6 +2823,9 @@ async function loadCourts() {
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="badge badge-${c.status}">${c.status.replace('_',' ')}</span>
+          <button class="btn btn-xs btn-ghost btn-icon" onclick="openEditCourtModal(${c.id})" title="Edit Court Name / Number">
+            <i class="fas fa-pen"></i>
+          </button>
           <button class="btn btn-xs btn-danger btn-icon" onclick="deleteCourt(${c.id})" title="Delete Court">
             <i class="fas fa-trash"></i>
           </button>
@@ -2585,10 +2837,12 @@ async function loadCourts() {
         <span class="court-bracket-label"><i class="fas fa-filter text-brand me-1"></i>Bracket:</span>
         <select class="court-bracket-sel" onchange="changeCourtBracket(${c.id}, this.value)" title="Select a bracket for this court">
           <option value="" ${!c.bracket_id ? 'selected' : ''}>Select Bracket (Unrestricted)</option>
-          <option value="1" ${c.bracket_id == 1 ? 'selected' : ''}>🔵 Bracket A Exclusive</option>
-          <option value="2" ${c.bracket_id == 2 ? 'selected' : ''}>🟢 Bracket B Exclusive</option>
-          <option value="3" ${c.bracket_id == 3 ? 'selected' : ''}>🟡 Bracket C Exclusive</option>
-          <option value="4" ${c.bracket_id == 4 ? 'selected' : ''}>🔴 Bracket D Exclusive</option>
+          ${(window.cachedBracketsList && window.cachedBracketsList.length > 0 ? window.cachedBracketsList : [
+            { id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }, { id: 4, name: 'D' }
+          ]).map(b => {
+            const dot = { A: '🔵', B: '🟢', C: '🟡', D: '🔴' }[b.name] || '🟣';
+            return `<option value="${b.id}" ${c.bracket_id == b.id ? 'selected' : ''}>${dot} Bracket ${b.name} Exclusive</option>`;
+          }).join('')}
         </select>
       </div>
 
@@ -2609,7 +2863,15 @@ async function loadCourts() {
               <i class="fas fa-user-group me-1"></i>${c.active_playoff_team2}
             </div>
           </div>
-          <div style="display:flex;gap:8px;margin-top:14px;">
+          <div class="court-team-pick-row">
+            <button type="button" class="court-team-pick-btn team1" onclick="openPlayoffScoreModal(${c.active_playoff_id}, ${c.id}, 1)" title="Click if Team 1 won (11)">
+              <i class="fas fa-trophy"></i> Team 1
+            </button>
+            <button type="button" class="court-team-pick-btn team2" onclick="openPlayoffScoreModal(${c.active_playoff_id}, ${c.id}, 2)" title="Click if Team 2 won (11)">
+              <i class="fas fa-trophy"></i> Team 2
+            </button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
             <button class="btn btn-green btn-sm" style="flex:1;" onclick="openPlayoffScoreModal(${c.active_playoff_id}, ${c.id})">
               <i class="fas fa-volleyball"></i> Record Score
             </button>
@@ -2634,7 +2896,15 @@ async function loadCourts() {
               <i class="fas fa-user-group me-1"></i>${c.active_team2}
             </div>
           </div>
-          <div style="display:flex;gap:8px;margin-top:14px;">
+          <div class="court-team-pick-row">
+            <button type="button" class="court-team-pick-btn team1" onclick="openScoreModalForMatch(${c.current_match_id}, ${c.id}, 1)" title="Click if Team 1 won (11)">
+              <i class="fas fa-trophy"></i> Team 1
+            </button>
+            <button type="button" class="court-team-pick-btn team2" onclick="openScoreModalForMatch(${c.current_match_id}, ${c.id}, 2)" title="Click if Team 2 won (11)">
+              <i class="fas fa-trophy"></i> Team 2
+            </button>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
             <button class="btn btn-green btn-sm" style="flex:1;" onclick="openScoreModalForMatch(${c.current_match_id}, ${c.id})">
               <i class="fas fa-volleyball"></i> Record Score
             </button>
@@ -2842,6 +3112,26 @@ async function addCourt() {
   loadCourts();
 }
 
+function openEditCourtModal(id) {
+  const court = (window.cachedCourtsList || []).find(c => c.id == id);
+  if (!court) return;
+  document.getElementById('editCourtId').value = court.id;
+  document.getElementById('editCourtName').value = court.name || '';
+  openModal('editCourtModal');
+  setTimeout(() => document.getElementById('editCourtName').focus(), 150);
+}
+
+async function saveCourtEdit() {
+  const id = document.getElementById('editCourtId').value;
+  const name = document.getElementById('editCourtName').value.trim();
+  if (!name) { toast('Please enter a court name or number', 'error'); return; }
+  const res = await api('api/courts.php', 'PUT', { id, name });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('editCourtModal');
+  toast(`Court updated to "${name}"!`);
+  loadCourts();
+}
+
 async function changeCourtBracket(courtId, bracketId) {
   const val = bracketId ? parseInt(bracketId) : null;
   const res = await api('api/courts.php', 'PUT', { id: courtId, bracket_id: val });
@@ -2849,9 +3139,10 @@ async function changeCourtBracket(courtId, bracketId) {
     toast(res.error, 'error');
     return;
   }
-  const bracketNames = { 1: 'Bracket A', 2: 'Bracket B', 3: 'Bracket C', 4: 'Bracket D' };
+  const foundBracket = (window.cachedBracketsList || []).find(b => b.id == val);
+  const bLabel = foundBracket ? `Bracket ${foundBracket.name}` : `Bracket #${val}`;
   if (val) {
-    toast(`Court is now exclusively set to ${bracketNames[val]}!`, 'info');
+    toast(`Court is now exclusively set to ${bLabel}!`, 'info');
   } else {
     toast('Court bracket restriction removed', 'info');
   }
@@ -3100,7 +3391,10 @@ function renderTeams(teams) {
           </span>
         </td>
         <td class="text-right">
-          <button class="btn btn-danger btn-sm btn-icon" onclick="deleteTeam(${t.id})" title="Check out team"><i class="fas fa-trash"></i></button>
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm btn-icon" onclick="deleteTeam(${t.id})" title="Check out team"><i class="fas fa-trash"></i></button>
+          </div>
         </td>
       </tr>`;
     }).join('')}
@@ -3111,9 +3405,10 @@ function renderTeams(teams) {
 function filterTeamsByBracket(bracketId, el) {
   document.querySelectorAll('#teamFilterPills .filter-pill').forEach(p => {
     p.className = 'filter-pill';
-    if (p.dataset.pkey) p.classList.add('');
   });
-  el.className = `filter-pill pill-active-${bracketId === 'all' ? 'all' : el.dataset.pkey}`;
+  const pkey = el.dataset.pkey || '';
+  const activeKey = bracketId === 'all' ? 'all' : (['A', 'B', 'C', 'D'].includes(pkey) ? pkey : 'custom');
+  el.className = `filter-pill pill-active-${activeKey}`;
   renderTeams(bracketId === 'all' ? allTeams : allTeams.filter(t => t.bracket_id == bracketId));
 }
 
@@ -3186,6 +3481,42 @@ async function permanentDeleteTeam(id) {
   });
 });
 
+// Live preview in Edit Team modal
+['editPlayer1','editPlayer2'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    const p1 = document.getElementById('editPlayer1').value || '—';
+    const p2 = document.getElementById('editPlayer2').value || '—';
+    document.getElementById('editTeamPreview').textContent = `${p1} / ${p2}`;
+  });
+});
+
+function openEditTeamModal(id) {
+  const team = allTeams.find(t => t.id == id);
+  if (!team) return;
+  document.getElementById('editTeamId').value = team.id;
+  document.getElementById('editPlayer1').value = team.player1 || '';
+  document.getElementById('editPlayer2').value = team.player2 || '';
+  document.getElementById('editTeamPreview').textContent = `${team.player1 || '—'} / ${team.player2 || '—'}`;
+  openModal('editTeamModal');
+  setTimeout(() => document.getElementById('editPlayer1').focus(), 150);
+}
+
+async function saveTeamEdit() {
+  const id = document.getElementById('editTeamId').value;
+  const player1 = document.getElementById('editPlayer1').value.trim();
+  const player2 = document.getElementById('editPlayer2').value.trim();
+  if (!player1 || !player2) { toast('Please enter both player names', 'error'); return; }
+  const res = await api('api/teams.php', 'PUT', { id, player1, player2 });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('editTeamModal');
+  toast(`Updated to ${player1} / ${player2}!`);
+  loadTeams();
+  loadMatches();
+  loadStandings();
+  loadPlayoffs();
+  loadCourts();
+}
+
 /* ═══════════════════════════════════════════
    MATCHES
 ═══════════════════════════════════════════ */
@@ -3255,7 +3586,121 @@ async function loadMatches() {
 
 function esc(s) { return String(s || '').replace(/'/g, "\\'"); }
 
-function openScoreModalForMatch(matchId, courtId = null) {
+const scorePickerStates = {};
+
+function initScorePicker(key, { containerId, input1Id, input2Id, team1Name, team2Name, s1, s2, defaultWinner = 1 }) {
+  const n1 = (s1 !== null && s1 !== undefined && s1 !== '') ? parseInt(s1) : null;
+  const n2 = (s2 !== null && s2 !== undefined && s2 !== '') ? parseInt(s2) : null;
+
+  let winner = defaultWinner === 2 ? 2 : 1;
+  let gameTo = 11;
+  let loseScore = null;
+
+  if (n1 !== null && n2 !== null && !isNaN(n1) && !isNaN(n2)) {
+    winner = n1 >= n2 ? 1 : 2;
+    const winVal = Math.max(n1, n2);
+    gameTo = [11, 15, 21].includes(winVal) ? winVal : 11;
+    loseScore = Math.min(n1, n2);
+  }
+
+  scorePickerStates[key] = {
+    containerId,
+    input1Id,
+    input2Id,
+    team1Name: team1Name || 'Team 1',
+    team2Name: team2Name || 'Team 2',
+    winner,
+    gameTo,
+    loseScore
+  };
+  renderScorePicker(key);
+}
+
+function renderScorePicker(key) {
+  const st = scorePickerStates[key];
+  if (!st) return;
+  const container = document.getElementById(st.containerId);
+  if (!container) return;
+
+  const winName = st.winner === 1 ? st.team1Name : st.team2Name;
+  const loseName = st.winner === 1 ? st.team2Name : st.team1Name;
+  const winScore = st.gameTo;
+  const loseDisplay = st.loseScore !== null ? st.loseScore : '—';
+
+  const inp1 = document.getElementById(st.input1Id);
+  const inp2 = document.getElementById(st.input2Id);
+  if (st.loseScore !== null) {
+    if (inp1) inp1.value = st.winner === 1 ? winScore : st.loseScore;
+    if (inp2) inp2.value = st.winner === 2 ? winScore : st.loseScore;
+  } else {
+    if (inp1) inp1.value = '';
+    if (inp2) inp2.value = '';
+  }
+
+  const loseButtons = Array.from({ length: st.gameTo }, (_, i) => `
+    <button type="button" class="rr-lose-btn ${st.loseScore === i ? 'active' : ''}" onclick="setScorePickerLoseScore('${key}', ${i})">${i}</button>
+  `).join('');
+
+  container.innerHTML = `
+    <div class="rr-stack">
+      <div class="rr-row is-win">
+        <div class="rr-row-left">
+          <span class="rr-badge rr-badge-win">WIN</span>
+          <span class="rr-team-name">${winName}</span>
+        </div>
+        <div class="rr-score-val">${winScore}</div>
+      </div>
+      <div class="rr-row">
+        <div class="rr-row-left">
+          <span class="rr-badge rr-badge-lose">LOSE</span>
+          <span class="rr-team-name">${loseName}</span>
+        </div>
+        <div class="rr-score-val">${loseDisplay}</div>
+      </div>
+      <button type="button" class="rr-change-btn" onclick="toggleScorePickerWinner('${key}')">
+        <i class="fas fa-right-left"></i> Change winner
+      </button>
+    </div>
+
+    <div class="rr-section-label">Game to</div>
+    <div class="rr-game-to-row">
+      ${[11, 15, 21].map(g => `
+        <button type="button" class="rr-game-to-btn ${st.gameTo === g ? 'active' : ''}" onclick="setScorePickerGameTo('${key}', ${g})">
+          ${st.gameTo === g ? '<i class="fas fa-check"></i> ' : ''}${g}
+        </button>
+      `).join('')}
+    </div>
+
+    <div class="rr-section-label">LOSE SCORE</div>
+    <div class="rr-lose-grid">${loseButtons}</div>
+  `;
+}
+
+function toggleScorePickerWinner(key) {
+  const st = scorePickerStates[key];
+  if (!st) return;
+  st.winner = st.winner === 1 ? 2 : 1;
+  renderScorePicker(key);
+}
+
+function setScorePickerGameTo(key, gameTo) {
+  const st = scorePickerStates[key];
+  if (!st) return;
+  st.gameTo = gameTo;
+  if (st.loseScore !== null && st.loseScore >= gameTo) {
+    st.loseScore = null;
+  }
+  renderScorePicker(key);
+}
+
+function setScorePickerLoseScore(key, score) {
+  const st = scorePickerStates[key];
+  if (!st) return;
+  st.loseScore = score;
+  renderScorePicker(key);
+}
+
+function openScoreModalForMatch(matchId, courtId = null, preselectedWinner = 1) {
   if (!matchId) return;
   const m = window.matchesDataMap ? window.matchesDataMap[matchId] : null;
   if (!m) {
@@ -3263,27 +3708,29 @@ function openScoreModalForMatch(matchId, courtId = null) {
       matches.forEach(item => { window.matchesDataMap[item.id] = item; });
       const found = window.matchesDataMap[matchId];
       if (found) {
-        openScoreModal(found.id, found.team1_name, found.team2_name, found.team1_score, found.team2_score, courtId || found.court_id);
+        openScoreModal(found.id, found.team1_name, found.team2_name, found.team1_score, found.team2_score, courtId || found.court_id, preselectedWinner);
       } else {
         toast('Match not found', 'error');
       }
     });
     return;
   }
-  openScoreModal(m.id, m.team1_name, m.team2_name, m.team1_score, m.team2_score, courtId || m.court_id);
+  openScoreModal(m.id, m.team1_name, m.team2_name, m.team1_score, m.team2_score, courtId || m.court_id, preselectedWinner);
 }
 
-function openScoreModal(matchId, t1, t2, s1, s2, courtId = null) {
+function openScoreModal(matchId, t1, t2, s1, s2, courtId = null, preselectedWinner = 1) {
   document.getElementById('scoreMatchId').value = matchId;
-  document.getElementById('scoreLabel1').textContent = t1 || 'Team 1';
-  document.getElementById('scoreLabel2').textContent = t2 || 'Team 2';
-  const titleEl = document.getElementById('scoreMatchTitle');
-  if (titleEl) titleEl.textContent = `${t1 || 'Team 1'} vs ${t2 || 'Team 2'}`;
 
-  const sc1 = document.getElementById('team1Score');
-  const sc2 = document.getElementById('team2Score');
-  sc1.value = (s1 !== null && s1 !== undefined && s1 !== '') ? s1 : '';
-  sc2.value = (s2 !== null && s2 !== undefined && s2 !== '') ? s2 : '';
+  initScorePicker('roundRobin', {
+    containerId: 'scorePickerContainer',
+    input1Id: 'team1Score',
+    input2Id: 'team2Score',
+    team1Name: t1,
+    team2Name: t2,
+    s1,
+    s2,
+    defaultWinner: preselectedWinner
+  });
 
   // Synchronously populate courts from cache
   const sel = document.getElementById('scoreCourt');
@@ -3306,44 +3753,8 @@ function openScoreModal(matchId, t1, t2, s1, s2, courtId = null) {
   }
   if (courtId) sel.value = courtId;
 
-  document.getElementById('scoreResultPreview').style.display = 'none';
   openModal('scoreModal');
-  setTimeout(() => sc1.focus(), 250);
-  updateScorePreview();
 }
-
-function updateScorePreview() {
-  const sc1 = document.getElementById('team1Score');
-  const sc2 = document.getElementById('team2Score');
-  if (!sc1 || !sc2) return;
-  const t1 = document.getElementById('scoreLabel1').textContent;
-  const t2 = document.getElementById('scoreLabel2').textContent;
-  const v1 = parseInt(sc1.value), v2 = parseInt(sc2.value);
-  const pv = document.getElementById('scoreResultPreview');
-  if (!isNaN(v1) && !isNaN(v2)) {
-    pv.style.display = 'block';
-    if (v1 > v2) {
-      pv.style.cssText = 'margin-top:16px;padding:12px;border-radius:var(--radius-sm);text-align:center;font-weight:700;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);color:var(--clr-green);display:block;';
-      pv.innerHTML = `<i class="fas fa-crown"></i> ${t1} Wins (${v1} - ${v2})`;
-    } else if (v2 > v1) {
-      pv.style.cssText = 'margin-top:16px;padding:12px;border-radius:var(--radius-sm);text-align:center;font-weight:700;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);color:var(--clr-green);display:block;';
-      pv.innerHTML = `<i class="fas fa-crown"></i> ${t2} Wins (${v2} - ${v1})`;
-    } else {
-      pv.style.cssText = 'margin-top:16px;padding:12px;border-radius:var(--radius-sm);text-align:center;font-weight:700;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--clr-amber);display:block;';
-      pv.innerHTML = `<i class="fas fa-handshake"></i> Draw (${v1} - ${v2})`;
-    }
-  } else { 
-    pv.style.display = 'none'; 
-  }
-}
-
-// Hook score input preview listener once
-document.addEventListener('DOMContentLoaded', () => {
-  const sc1 = document.getElementById('team1Score');
-  const sc2 = document.getElementById('team2Score');
-  if (sc1) sc1.addEventListener('input', updateScorePreview);
-  if (sc2) sc2.addEventListener('input', updateScorePreview);
-});
 
 async function recordScore() {
   const match_id = document.getElementById('scoreMatchId').value;
@@ -3352,7 +3763,7 @@ async function recordScore() {
   const court_id = document.getElementById('scoreCourt').value || null;
 
   if (team1_score === '' || team2_score === '') { 
-    toast('Please enter scores for both teams', 'error'); 
+    toast('Please select the losing team score', 'error'); 
     return; 
   }
 
@@ -3772,9 +4183,12 @@ async function openTeamBreakdownModal(teamId) {
 
 function filterStandings(bracketId, el) {
   document.querySelectorAll('#standingFilterPills .filter-pill').forEach(p => p.className = 'filter-pill');
-  el.className = `filter-pill pill-active-${bracketId==='all'?'all':el.dataset.pkey}`;
-  const names = {1:'A',2:'B',3:'C',4:'D'};
-  renderStandings(bracketId === 'all' ? allStandings : allStandings.filter(s => s.bracket_name === names[bracketId]));
+  const pkey = el.dataset.pkey || '';
+  const activeKey = bracketId === 'all' ? 'all' : (['A', 'B', 'C', 'D'].includes(pkey) ? pkey : 'custom');
+  el.className = `filter-pill pill-active-${activeKey}`;
+  const bObj = (window.cachedBracketsList || []).find(b => b.id == bracketId);
+  const bName = bObj ? bObj.name : pkey;
+  renderStandings(bracketId === 'all' ? allStandings : allStandings.filter(s => s.bracket_name === bName));
 }
 
 /* ═══════════════════════════════════════════
@@ -4024,16 +4438,23 @@ async function resetPlayoffs() {
   loadCourts();
 }
 
-function openPlayoffScoreModal(playoffId, preselectCourtId = null) {
+function openPlayoffScoreModal(playoffId, preselectCourtId = null, preselectedWinner = 1) {
   const m = window.playoffMatchesMap[playoffId];
   if (!m) return;
   document.getElementById('playoffMatchId').value = m.id;
   const roundLabel = m.round.replace('_', ' ').toUpperCase();
   document.getElementById('playoffScoreModalTitle').textContent = `${roundLabel} #${m.match_number}`;
-  document.getElementById('playoffLabel1').textContent = m.team1_name || 'Team 1';
-  document.getElementById('playoffLabel2').textContent = m.team2_name || 'Team 2';
-  document.getElementById('playoffScore1').value = m.team1_score !== null ? m.team1_score : '';
-  document.getElementById('playoffScore2').value = m.team2_score !== null ? m.team2_score : '';
+
+  initScorePicker('playoff', {
+    containerId: 'playoffScorePickerContainer',
+    input1Id: 'playoffScore1',
+    input2Id: 'playoffScore2',
+    team1Name: m.team1_name || 'Team 1',
+    team2Name: m.team2_name || 'Team 2',
+    s1: m.team1_score,
+    s2: m.team2_score,
+    defaultWinner: preselectedWinner
+  });
 
   const targetCourtId = preselectCourtId || m.court_id;
   const sel = document.getElementById('playoffScoreCourt');
@@ -4044,7 +4465,6 @@ function openPlayoffScoreModal(playoffId, preselectCourtId = null) {
     });
   }
   openModal('playoffScoreModal');
-  setTimeout(() => document.getElementById('playoffScore1').focus(), 250);
 }
 
 async function recordPlayoffScore() {
@@ -4467,11 +4887,133 @@ async function logoutUser() {
 }
 
 /* ═══════════════════════════════════════════
+   DYNAMIC BRACKETS & ADD BRACKET
+═══════════════════════════════════════════ */
+window.cachedBracketsList = [];
+
+function bracketDot(name) {
+  return { A: '🔵', B: '🟢', C: '🟡', D: '🔴' }[name] || '🟣';
+}
+
+async function loadBrackets() {
+  const brackets = await api('api/brackets.php');
+  if (!Array.isArray(brackets)) return;
+  window.cachedBracketsList = brackets;
+  renderBracketUI(brackets);
+}
+
+function renderBracketUI(brackets) {
+  const teamPills = document.getElementById('teamFilterPills');
+  if (teamPills) {
+    teamPills.innerHTML = `<div class="filter-pill pill-active-all" onclick="filterTeamsByBracket('all',this)">All Teams</div>` +
+      brackets.map(b => `<div class="filter-pill" data-pkey="${b.name}" onclick="filterTeamsByBracket(${b.id},this)"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name}</div>`).join('');
+  }
+
+  const standingPills = document.getElementById('standingFilterPills');
+  if (standingPills) {
+    standingPills.innerHTML = `<div class="filter-pill pill-active-all" onclick="filterStandings('all',this)">All Brackets</div>` +
+      brackets.map(b => `<div class="filter-pill" data-pkey="${b.name}" onclick="filterStandings(${b.id},this)"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name}</div>`).join('');
+  }
+
+  const matchSel = document.getElementById('matchBracketFilter');
+  if (matchSel) {
+    const prev = matchSel.value;
+    matchSel.innerHTML = `<option value="">All Brackets</option>` +
+      brackets.map(b => `<option value="${b.id}">Bracket ${b.name}</option>`).join('');
+    if (prev) matchSel.value = prev;
+  }
+
+  const courtSel = document.getElementById('courtBracket');
+  if (courtSel) {
+    const prev = courtSel.value;
+    courtSel.innerHTML = `<option value="">None (Any bracket can play)</option>` +
+      brackets.map(b => `<option value="${b.id}">${bracketDot(b.name)} Bracket ${b.name}</option>`).join('');
+    if (prev) courtSel.value = prev;
+  }
+
+  const teamSel = document.getElementById('teamBracket');
+  if (teamSel) {
+    const prev = teamSel.value;
+    teamSel.innerHTML = brackets.map(b => `<option value="${b.id}">${bracketDot(b.name)} Bracket ${b.name}</option>`).join('');
+    if (prev) teamSel.value = prev;
+  }
+
+  const pickerGrid = document.getElementById('bracketPickerGrid');
+  if (pickerGrid && brackets.length > 0) {
+    const genInput = document.getElementById('generateBracket');
+    const selectedId = (genInput && brackets.some(b => b.id == genInput.value)) ? genInput.value : brackets[0].id;
+    if (genInput) genInput.value = selectedId;
+    pickerGrid.innerHTML = brackets.map(b => `
+      <div class="bracket-pick-btn ba-pick ${b.id == selectedId ? 'selected' : ''}" data-val="${b.id}" onclick="selectBracketPick(this)">
+        <span class="b-avatar ba-${b.name}">${b.name}</span> Bracket ${b.name}
+      </div>
+    `).join('');
+  }
+}
+
+function renderManageBracketsList(brackets) {
+  const listEl = document.getElementById('manageBracketsList');
+  if (!listEl) return;
+  if (!brackets || brackets.length === 0) {
+    listEl.innerHTML = `<div class="text-muted" style="font-size:0.8rem;">No brackets found.</div>`;
+    return;
+  }
+  listEl.innerHTML = brackets.map(b => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);">
+      <div style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:0.88rem;">
+        <span class="b-avatar ba-${b.name}" style="width:26px;height:26px;font-size:0.75rem;">${b.name}</span>
+        <span>Bracket ${b.name}</span>
+      </div>
+      <button type="button" class="btn btn-danger btn-xs btn-icon" onclick="deleteBracket(${b.id}, '${esc(b.name)}')" title="Delete Bracket ${b.name}">
+        <i class="fas fa-trash"></i>
+      </button>
+    </div>
+  `).join('');
+}
+
+function openAddBracketModal() {
+  document.getElementById('newBracketName').value = '';
+  renderManageBracketsList(window.cachedBracketsList || []);
+  openModal('addBracketModal');
+  setTimeout(() => document.getElementById('newBracketName').focus(), 150);
+}
+
+async function addBracket() {
+  const name = document.getElementById('newBracketName').value.trim();
+
+  if (!name) { toast('Please enter a bracket name or letter', 'error'); return; }
+  const res = await api('api/brackets.php', 'POST', { name });
+  if (res.error) { toast(res.error, 'error'); return; }
+
+  document.getElementById('newBracketName').value = '';
+  toast(res.message || `Bracket ${res.name} added!`);
+  await loadBrackets();
+  renderManageBracketsList(window.cachedBracketsList || []);
+  loadCourts();
+}
+
+async function deleteBracket(id, name) {
+  const res = await api('api/brackets.php', 'DELETE', { id });
+  if (res.error) { toast(res.error, 'error'); return; }
+
+  window.cachedBracketsList = (window.cachedBracketsList || []).filter(b => b.id != id);
+  renderBracketUI(window.cachedBracketsList);
+  renderManageBracketsList(window.cachedBracketsList);
+  toast(res.message || `Bracket ${name} deleted`, 'info');
+  await loadBrackets();
+  renderManageBracketsList(window.cachedBracketsList || []);
+  loadTeams();
+  loadMatches();
+  loadCourts();
+  loadStandings();
+}
+
+/* ═══════════════════════════════════════════
    BOOT
 ═══════════════════════════════════════════ */
 syncCategoryUI();
 syncCategoryStatus();
-loadCourts();
+loadBrackets().then(() => loadCourts());
 </script>
 </body>
 </html>

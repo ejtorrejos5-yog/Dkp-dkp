@@ -195,7 +195,7 @@ body {
       <img src="assets/logo.jpg" alt="Dinking Problems Logo">
     </div>
     <div class="brand-title">DINKING PROBLEMS</div>
-    <div class="brand-sub">Pickleball Tournament System</div>
+    <div class="brand-sub">Pickleball Tournament System &bull; <a href="landing.php" style="color:var(--clr-pink);text-decoration:none;font-weight:700;">Home</a></div>
   </div>
 
   <div class="auth-tabs">
@@ -263,6 +263,10 @@ function switchAuthTab(tab) {
   document.getElementById('tabBtnRegister').classList.toggle('active', tab === 'register');
   document.getElementById('loginForm').classList.toggle('active', tab === 'login');
   document.getElementById('registerForm').classList.toggle('active', tab === 'register');
+}
+
+if (new URLSearchParams(window.location.search).get('tab') === 'register') {
+  switchAuthTab('register');
 }
 
 async function postAuth(action, payload, btn) {
