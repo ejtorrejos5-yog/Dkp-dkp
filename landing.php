@@ -500,6 +500,9 @@ a { color: inherit; text-decoration: none; }
       </div>
 
       <div class="nav-actions">
+        <a href="download.php" class="btn btn-ghost" title="Download full project source (.zip)">
+          <i class="fas fa-download"></i> Download
+        </a>
         <?php if ($isLoggedIn): ?>
           <a href="index.php" class="btn btn-brand">
             <i class="fas fa-table-tennis-paddle-ball"></i> Open Dashboard
@@ -540,6 +543,9 @@ a { color: inherit; text-decoration: none; }
                 <i class="fas fa-right-to-bracket"></i> Sign In
               </a>
             <?php endif; ?>
+            <a href="download.php" class="btn btn-ghost btn-lg">
+              <i class="fas fa-file-zipper"></i> Download System (.ZIP)
+            </a>
           </div>
           <div class="hero-highlights">
             <span><i class="fas fa-check-circle"></i> Live Court Queue</span>
@@ -674,15 +680,20 @@ a { color: inherit; text-decoration: none; }
       <div class="cta-box">
         <h2>Ready to Run Your Next Tournament?</h2>
         <p>Sign in to your organizer workspace or create a new account in seconds.</p>
-        <?php if ($isLoggedIn): ?>
-          <a href="index.php" class="btn btn-brand btn-lg">
-            <i class="fas fa-table-tennis-paddle-ball"></i> Open Tournament Dashboard
+        <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px;">
+          <?php if ($isLoggedIn): ?>
+            <a href="index.php" class="btn btn-brand btn-lg">
+              <i class="fas fa-table-tennis-paddle-ball"></i> Open Tournament Dashboard
+            </a>
+          <?php else: ?>
+            <a href="login.php?tab=register" class="btn btn-brand btn-lg">
+              <i class="fas fa-user-plus"></i> Get Started Now
+            </a>
+          <?php endif; ?>
+          <a href="download.php" class="btn btn-ghost btn-lg">
+            <i class="fas fa-download"></i> Download System (.ZIP)
           </a>
-        <?php else: ?>
-          <a href="login.php?tab=register" class="btn btn-brand btn-lg">
-            <i class="fas fa-user-plus"></i> Get Started Now
-          </a>
-        <?php endif; ?>
+        </div>
       </div>
     </div>
   </section>
