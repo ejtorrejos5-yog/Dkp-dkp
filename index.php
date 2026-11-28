@@ -1865,11 +1865,11 @@ body::before {
       <div class="page-header d-flex align-items-start justify-content-between flex-wrap gap-3">
         <div>
           <h1 class="page-title">Quarterfinals &amp; Finals</h1>
-          <p class="page-desc">Top 1 &amp; Top 2 from each bracket advance to the knockout stage</p>
+          <p class="page-desc">Choose how many top teams advance per bracket into the knockout stage</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-          <button class="btn btn-brand" onclick="generatePlayoffs()">
-            <i class="fas fa-wand-magic-sparkles"></i> Generate Quarterfinals (Top 1 &amp; 2)
+          <button class="btn btn-brand" id="generatePlayoffsBtn" onclick="generatePlayoffs()">
+            <i class="fas fa-wand-magic-sparkles"></i> Generate Playoffs
           </button>
           <button class="btn btn-danger btn-sm" onclick="resetPlayoffs()">
             <i class="fas fa-rotate-left"></i> Reset
@@ -4213,31 +4213,10 @@ async function loadPlayoffs() {
   const champEl = document.getElementById('championBannerContainer');
   champEl.innerHTML = renderPodiumHtml(data.podium);
 
-  // Top 1 & Top 2 Qualifiers per bracket
-  const brackets = ['A', 'B', 'C', 'D'];
-  document.getElementById('playoffQualifiersGrid').innerHTML = brackets.map(b => {
-    const list = q[b] || [];
-    const top1 = list[0];
-    const top2 = list[1];
-    return `
-      <div class="qualifier-card">
-        <div class="qualifier-card-head">
-          <span class="b-avatar ba-${b}" style="width:24px;height:24px;font-size:0.75rem;">${b}</span>
-          <span>Bracket ${b}</span>
-        </div>
-        <div class="qualifier-slot">
-          <span class="seed-tag">${b}1</span>
-          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;">${top1 ? top1.team_name : '<span class="text-muted">TBD</span>'}</span>
-          ${top1 ? `<span style="font-size:0.72rem;color:var(--clr-green);font-weight:700;">${top1.wins}W-${top1.losses}L</span>` : ''}
-        </div>
-        <div class="qualifier-slot">
-          <span class="seed-tag">${b}2</span>
-          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;">${top2 ? top2.team_name : '<span class="text-muted">TBD</span>'}</span>
-          ${top2 ? `<span style="font-size:0.72rem;color:var(--clr-blue-light);font-weight:700;">${top2.wins}W-${top2.losses}L</span>` : ''}
-        </div>
-      </div>
-    `;
-  }).join('');
+  // Top Qualifiers per bracket (configurable per bracket)
+  window.playoffQualifiersData = q;
+  window.playoffBracketCounts = window.playoffBracketCounts || {};
+  renderPlayoffQualifiersGrid();
 
   // Bracket view
   const container = document.getElementById('playoffBracketContainer');
@@ -4407,16 +4386,90 @@ async function updatePlayoffTeams(playoffId) {
   loadPlayoffs();
 }
 
+function getPlayoffQualifierBrackets() {
+  return (window.cachedBracketsList && window.cachedBracketsList.length > 0)
+    ? window.cachedBracketsList.map(b => b.name)
+    : Object.keys(window.playoffQualifiersData || {});
+}
+
+function setBracketQualifierCount(bracketName, countVal) {
+  window.playoffBracketCounts = window.playoffBracketCounts || {};
+  window.playoffBracketCounts[bracketName] = Math.max(0, parseInt(countVal) || 0);
+  renderPlayoffQualifiersGrid();
+}
+
+function renderPlayoffQualifiersGrid() {
+  const q = window.playoffQualifiersData || {};
+  const brackets = getPlayoffQualifierBrackets();
+  const grid = document.getElementById('playoffQualifiersGrid');
+  if (!grid) return;
+
+  if (brackets.length === 0) {
+    grid.innerHTML = `<div class="text-muted" style="grid-column:1/-1;font-size:0.85rem;">No brackets available.</div>`;
+    return;
+  }
+
+  let totalSelected = 0;
+  grid.innerHTML = brackets.map(b => {
+    const list = q[b] || [];
+    const count = window.playoffBracketCounts[b] !== undefined ? window.playoffBracketCounts[b] : 2;
+    totalSelected += count;
+    const slots = count === 0
+      ? `<div class="qualifier-slot" style="justify-content:center;color:var(--txt-muted);font-size:0.8rem;">Skipped (0 teams)</div>`
+      : Array.from({ length: count }, (_, idx) => {
+          const team = list[idx];
+          const recColor = idx === 0 ? 'var(--clr-green)' : 'var(--clr-blue-light)';
+          return `
+            <div class="qualifier-slot">
+              <span class="seed-tag">${b}${idx + 1}</span>
+              <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;">${team ? team.team_name : '<span class="text-muted">TBD</span>'}</span>
+              ${team ? `<span style="font-size:0.72rem;color:${recColor};font-weight:700;">${team.wins}W-${team.losses}L</span>` : ''}
+            </div>
+          `;
+        }).join('');
+
+    return `
+      <div class="qualifier-card">
+        <div class="qualifier-card-head" style="justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="b-avatar ba-${b}" style="width:24px;height:24px;font-size:0.75rem;">${b}</span>
+            <span>Bracket ${b}</span>
+          </div>
+          <select class="court-bracket-sel" style="width:auto;min-width:92px;font-size:0.76rem;padding:4px 8px;" onchange="setBracketQualifierCount('${esc(b)}', this.value)" title="Number of top teams to advance from Bracket ${b}">
+            ${[0, 1, 2, 3, 4, 5, 6, 8].map(n => `<option value="${n}" ${count === n ? 'selected' : ''}>${n === 0 ? 'Skip (0)' : `Top ${n}`}</option>`).join('')}
+          </select>
+        </div>
+        ${slots}
+      </div>
+    `;
+  }).join('');
+
+  const genBtn = document.getElementById('generatePlayoffsBtn');
+  if (genBtn) {
+    const stageLabel = totalSelected <= 2 ? 'Finals' : (totalSelected <= 4 ? 'Semifinals' : 'Quarterfinals');
+    genBtn.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i> Generate ${stageLabel} (${totalSelected} Teams)`;
+  }
+}
+
 async function generatePlayoffs() {
+  const brackets = getPlayoffQualifierBrackets();
+  const bracket_counts = {};
+  let totalSelected = 0;
+  brackets.forEach(b => {
+    const c = window.playoffBracketCounts && window.playoffBracketCounts[b] !== undefined ? window.playoffBracketCounts[b] : 2;
+    bracket_counts[b] = c;
+    totalSelected += c;
+  });
+  const stageLabel = totalSelected <= 2 ? 'Finals' : (totalSelected <= 4 ? 'Semifinals' : 'Quarterfinals');
   const yes = await confirm2(
-    'Generate Quarterfinals',
-    'This will seed the Top 1 and Top 2 teams from Brackets A, B, C, and D into Playoffs (replacing any existing playoff bracket). Continue?',
+    `Generate ${stageLabel}`,
+    `This will seed ${totalSelected} selected team(s) into ${stageLabel} (replacing any existing playoff bracket). Continue?`,
     'Generate',
     'btn-brand',
     'fa-wand-magic-sparkles'
   );
   if (!yes) return;
-  const res = await api('api/playoffs.php?action=generate', 'POST', { category: currentCategory });
+  const res = await api('api/playoffs.php?action=generate', 'POST', { category: currentCategory, bracket_counts });
   if (res.error) { toast(res.error, 'error'); return; }
   toast(res.message, 'success');
   loadPlayoffs();
@@ -5006,6 +5059,7 @@ async function deleteBracket(id, name) {
   loadMatches();
   loadCourts();
   loadStandings();
+  loadPlayoffs();
 }
 
 /* ═══════════════════════════════════════════

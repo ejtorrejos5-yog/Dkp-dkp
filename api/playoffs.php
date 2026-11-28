@@ -78,7 +78,11 @@ function getBracketQualifiers($pdo, $userId, $category = 'mens_doubles') {
         $byBracket[$r['bracket_name']][] = $r;
     }
 
-    $qualifiers = ['A' => [], 'B' => [], 'C' => [], 'D' => []];
+    $qualifiers = [];
+    $bNames = $pdo->query("SELECT name FROM brackets ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($bNames as $bn) {
+        $qualifiers[$bn] = [];
+    }
     foreach ($byBracket as $bName => $bTeams) {
         $bId = $bTeams[0]['bracket_id'];
         $bMatches = $matchesByBracket[$bId] ?? [];
@@ -142,7 +146,7 @@ function getBracketQualifiers($pdo, $userId, $category = 'mens_doubles') {
             foreach ($group as $gt) $sorted[] = $gt;
         }
 
-        $qualifiers[$bName] = array_slice($sorted, 0, 2);
+        $qualifiers[$bName] = $sorted;
     }
 
     return $qualifiers;
@@ -224,7 +228,7 @@ switch ($method) {
                 }
             }
         } else {
-            foreach (['A', 'B', 'C', 'D'] as $bName) {
+            foreach (array_keys($qualifiers) as $bName) {
                 if (!empty($qualifiers[$bName])) {
                     foreach ($qualifiers[$bName] as $idx => $qt) {
                         $qt['seed'] = $bName . ($idx + 1);
@@ -252,16 +256,24 @@ switch ($method) {
 
         if ($action === 'generate') {
             $category = !empty($data['category']) ? $data['category'] : 'mens_doubles';
+            $bracketCounts = is_array($data['bracket_counts'] ?? null) ? $data['bracket_counts'] : [];
             $q = getBracketQualifiers($pdo, $userId, $category);
 
-            // Collect all active brackets & qualifiers
+            // Collect active brackets & selected number of qualifiers per bracket
             $activeBrackets = [];
+            $selectedByBracket = [];
             $allQualifiers = [];
-            foreach (['A', 'B', 'C', 'D'] as $bName) {
-                if (!empty($q[$bName])) {
+            foreach (array_keys($q) as $bName) {
+                $take = isset($bracketCounts[$bName]) ? max(0, (int)$bracketCounts[$bName]) : 2;
+                if ($take === 0 || empty($q[$bName])) continue;
+
+                $slice = array_slice($q[$bName], 0, $take);
+                if (!empty($slice)) {
                     $activeBrackets[] = $bName;
-                    foreach ($q[$bName] as $idx => $qt) {
+                    $selectedByBracket[$bName] = [];
+                    foreach ($slice as $idx => $qt) {
                         $qt['seed'] = $bName . ($idx + 1);
+                        $selectedByBracket[$bName][] = $qt;
                         $allQualifiers[] = $qt;
                     }
                 }
@@ -270,7 +282,7 @@ switch ($method) {
             $totalQualified = count($allQualifiers);
             if ($totalQualified < 2) {
                 http_response_code(400);
-                echo json_encode(['error' => 'Not enough teams in this category to generate playoffs.']);
+                echo json_encode(['error' => 'Please select at least 2 teams across your brackets to generate playoffs.']);
                 break;
             }
 
@@ -278,27 +290,35 @@ switch ($method) {
             $pdo->prepare("DELETE FROM playoffs WHERE user_id = ? AND category = ?")->execute([$userId, $category]);
             $ins = $pdo->prepare("INSERT INTO playoffs (user_id, round, match_number, team1_id, team2_id, team1_seed, team2_seed, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
 
+            if ($totalQualified === 2) {
+                $t1 = $allQualifiers[0];
+                $t2 = $allQualifiers[1];
+                $ins->execute([$userId, 'finals', 1, $t1['team_id'], $t2['team_id'], $t1['seed'], $t2['seed'], $category]);
+                echo json_encode(['message' => 'Direct to Finals generated (2 qualifiers)!']);
+                break;
+            }
+
             if ($totalQualified <= 4) {
                 $sf1T1 = null; $sf1T2 = null; $sf1S1 = 'SF1-A'; $sf1S2 = 'SF1-B';
                 $sf2T1 = null; $sf2T2 = null; $sf2S1 = 'SF2-A'; $sf2S2 = 'SF2-B';
 
-                if (count($activeBrackets) === 2) {
+                if (count($activeBrackets) === 2 && count($selectedByBracket[$activeBrackets[0]]) >= 2 && count($selectedByBracket[$activeBrackets[1]]) >= 2) {
                     $b1 = $activeBrackets[0];
                     $b2 = $activeBrackets[1];
-                    $sf1T1 = $q[$b1][0]['team_id'] ?? null;
-                    $sf1T2 = $q[$b2][1]['team_id'] ?? null;
+                    $sf1T1 = $selectedByBracket[$b1][0]['team_id'] ?? null;
+                    $sf1T2 = $selectedByBracket[$b2][1]['team_id'] ?? null;
                     $sf1S1 = $b1 . '1';
                     $sf1S2 = $b2 . '2';
 
-                    $sf2T1 = $q[$b2][0]['team_id'] ?? null;
-                    $sf2T2 = $q[$b1][1]['team_id'] ?? null;
+                    $sf2T1 = $selectedByBracket[$b2][0]['team_id'] ?? null;
+                    $sf2T2 = $selectedByBracket[$b1][1]['team_id'] ?? null;
                     $sf2S1 = $b2 . '1';
                     $sf2S2 = $b1 . '2';
                 } else {
                     $sf1T1 = $allQualifiers[0]['team_id'] ?? null;
                     $sf1T2 = $allQualifiers[3]['team_id'] ?? null;
                     $sf1S1 = $allQualifiers[0]['seed'] ?? 'S1';
-                    $sf1S2 = $allQualifiers[3]['seed'] ?? 'S4';
+                    $sf1S2 = $allQualifiers[3]['seed'] ?? 'BYE';
 
                     $sf2T1 = $allQualifiers[1]['team_id'] ?? null;
                     $sf2T2 = $allQualifiers[2]['team_id'] ?? null;
@@ -311,20 +331,60 @@ switch ($method) {
                 $ins->execute([$userId, 'finals', 1, null, null, 'W-SF1', 'W-SF2', $category]);
                 $ins->execute([$userId, 'third_place', 1, null, null, 'L-SF1', 'L-SF2', $category]);
 
-                echo json_encode(['message' => 'Direct to Semifinals generated (4 qualifiers)! You can manually change matchups anytime.']);
+                echo json_encode(['message' => "Direct to Semifinals generated ($totalQualified qualifiers)! You can manually change matchups anytime."]);
                 break;
             }
 
-            $seed = function($bracket, $index) use ($q) {
-                return $q[$bracket][$index]['team_id'] ?? null;
+            $seedItem = function($bracket, $index) use ($selectedByBracket) {
+                return $selectedByBracket[$bracket][$index] ?? null;
             };
 
-            $qfPairs = [
-                [1, $seed('A', 0), $seed('B', 1), 'A1', 'B2'],
-                [2, $seed('C', 0), $seed('D', 1), 'C1', 'D2'],
-                [3, $seed('B', 0), $seed('A', 1), 'B1', 'A2'],
-                [4, $seed('D', 0), $seed('C', 1), 'D1', 'C2'],
-            ];
+            if (count($activeBrackets) === 2 && count($selectedByBracket[$activeBrackets[0]]) === 4 && count($selectedByBracket[$activeBrackets[1]]) === 4) {
+                $b1 = $activeBrackets[0];
+                $b2 = $activeBrackets[1];
+                $qfPairs = [
+                    [1, $seedItem($b1, 0)['team_id'], $seedItem($b2, 3)['team_id'], "{$b1}1", "{$b2}4"],
+                    [2, $seedItem($b2, 1)['team_id'], $seedItem($b1, 2)['team_id'], "{$b2}2", "{$b1}3"],
+                    [3, $seedItem($b2, 0)['team_id'], $seedItem($b1, 3)['team_id'], "{$b2}1", "{$b1}4"],
+                    [4, $seedItem($b1, 1)['team_id'], $seedItem($b2, 2)['team_id'], "{$b1}2", "{$b2}3"],
+                ];
+            } elseif (count($activeBrackets) === 4 && count($selectedByBracket[$activeBrackets[0]]) === 2 && count($selectedByBracket[$activeBrackets[1]]) === 2 && count($selectedByBracket[$activeBrackets[2]]) === 2 && count($selectedByBracket[$activeBrackets[3]]) === 2) {
+                [$b1, $b2, $b3, $b4] = $activeBrackets;
+                $qfPairs = [
+                    [1, $seedItem($b1, 0)['team_id'], $seedItem($b2, 1)['team_id'], "{$b1}1", "{$b2}2"],
+                    [2, $seedItem($b3, 0)['team_id'], $seedItem($b4, 1)['team_id'], "{$b3}1", "{$b4}2"],
+                    [3, $seedItem($b2, 0)['team_id'], $seedItem($b1, 1)['team_id'], "{$b2}1", "{$b1}2"],
+                    [4, $seedItem($b4, 0)['team_id'], $seedItem($b3, 1)['team_id'], "{$b4}1", "{$b3}2"],
+                ];
+            } else {
+                // Tiered seeding across active brackets: all #1s, then #2s, #3s, etc.
+                $tiered = [];
+                $maxLen = max(array_map('count', $selectedByBracket));
+                for ($rank = 0; $rank < $maxLen; $rank++) {
+                    foreach ($activeBrackets as $bName) {
+                        if (isset($selectedByBracket[$bName][$rank])) {
+                            $tiered[] = $selectedByBracket[$bName][$rank];
+                        }
+                    }
+                }
+                $slots = array_pad(array_slice($tiered, 0, 8), 8, null);
+                $mk = function($idx, $fallback) use ($slots) {
+                    return [
+                        $slots[$idx]['team_id'] ?? null,
+                        $slots[$idx]['seed'] ?? $fallback
+                    ];
+                };
+                [$t1, $s1] = $mk(0, 'S1'); [$t8, $s8] = $mk(7, 'BYE');
+                [$t4, $s4] = $mk(3, 'S4'); [$t5, $s5] = $mk(4, 'BYE');
+                [$t2, $s2] = $mk(1, 'S2'); [$t7, $s7] = $mk(6, 'BYE');
+                [$t3, $s3] = $mk(2, 'S3'); [$t6, $s6] = $mk(5, 'BYE');
+                $qfPairs = [
+                    [1, $t1, $t8, $s1, $s8],
+                    [2, $t4, $t5, $s4, $s5],
+                    [3, $t2, $t7, $s2, $s7],
+                    [4, $t3, $t6, $s3, $s6],
+                ];
+            }
 
             foreach ($qfPairs as $p) {
                 $ins->execute([$userId, 'quarterfinals', $p[0], $p[1], $p[2], $p[3], $p[4], $category]);
@@ -335,7 +395,7 @@ switch ($method) {
             $ins->execute([$userId, 'finals', 1, null, null, 'W-SF1', 'W-SF2', $category]);
             $ins->execute([$userId, 'third_place', 1, null, null, 'L-SF1', 'L-SF2', $category]);
 
-            echo json_encode(['message' => 'Quarterfinals & Finals bracket generated! You can manually adjust any matchup.']);
+            echo json_encode(['message' => "Quarterfinals & Finals bracket generated ($totalQualified qualifiers)! You can manually adjust any matchup."]);
             break;
         }
 
