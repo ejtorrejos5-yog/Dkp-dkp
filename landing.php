@@ -548,9 +548,15 @@ a { color: inherit; text-decoration: none; }
             <a href="download-desktop.php" class="btn btn-ghost btn-lg">
               <i class="fas fa-desktop"></i> Download Desktop Installer
             </a>
-            <button type="button" id="installAppBtn" class="btn btn-ghost btn-lg" style="display:none;" onclick="installPwaApp()">
-              <i class="fas fa-mobile-screen-button"></i> Install App
-            </button>
+            <?php if (file_exists(__DIR__ . '/assets/dinking-problems.apk')): ?>
+              <a href="assets/dinking-problems.apk" download class="btn btn-ghost btn-lg">
+                <i class="fab fa-android"></i> Download Phone App (.APK)
+              </a>
+            <?php else: ?>
+              <button type="button" id="installAppBtn" class="btn btn-ghost btn-lg" onclick="installPhoneApp()">
+                <i class="fas fa-mobile-screen-button"></i> Install on Phone
+              </button>
+            <?php endif; ?>
           </div>
           <div class="hero-highlights">
             <span><i class="fas fa-check-circle"></i> Live Court Queue</span>
@@ -698,6 +704,15 @@ a { color: inherit; text-decoration: none; }
           <a href="download-desktop.php" class="btn btn-ghost btn-lg">
             <i class="fas fa-download"></i> Download Desktop Installer
           </a>
+          <?php if (file_exists(__DIR__ . '/assets/dinking-problems.apk')): ?>
+            <a href="assets/dinking-problems.apk" download class="btn btn-ghost btn-lg">
+              <i class="fab fa-android"></i> Download Phone App (.APK)
+            </a>
+          <?php else: ?>
+            <button type="button" class="btn btn-ghost btn-lg" onclick="installPhoneApp()">
+              <i class="fas fa-mobile-screen-button"></i> Install on Phone
+            </button>
+          <?php endif; ?>
         </div>
       </div>
     </div>
@@ -711,22 +726,64 @@ a { color: inherit; text-decoration: none; }
   </div>
 </footer>
 
+<!-- Phone Install Guide Modal -->
+<div id="phoneInstallModal" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(5,7,18,0.82);backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:20px;">
+  <div style="width:100%;max-width:440px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:24px;box-shadow:0 24px 60px rgba(0,0,0,0.65);">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.05rem;">
+        <span style="width:34px;height:34px;border-radius:10px;background:rgba(236,0,140,0.18);color:var(--clr-pink-light);display:inline-flex;align-items:center;justify-content:center;"><i class="fas fa-mobile-screen-button"></i></span>
+        Install on Phone
+      </div>
+      <button type="button" onclick="closePhoneInstallModal()" style="background:none;border:none;color:var(--txt-muted);font-size:1.2rem;cursor:pointer;">&times;</button>
+    </div>
+    <p style="margin:0 0 16px;font-size:0.88rem;color:var(--txt-secondary);">
+      Install <strong>Dinking Problems</strong> directly onto your phone's Home Screen so it opens like a native app:
+    </p>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:18px;">
+      <div style="padding:14px;border-radius:var(--radius-sm);background:var(--bg-elevated);border:1px solid var(--border-subtle);">
+        <div style="font-weight:800;font-size:0.86rem;color:var(--clr-green);margin-bottom:6px;">
+          <i class="fab fa-android"></i> Android (Chrome / Edge)
+        </div>
+        <div style="font-size:0.82rem;color:var(--txt-secondary);line-height:1.5;">
+          1. Open this page over HTTPS (your live Render link).<br>
+          2. Tap <strong>⋮</strong> (top-right menu) &rarr; <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+        </div>
+      </div>
+      <div style="padding:14px;border-radius:var(--radius-sm);background:var(--bg-elevated);border:1px solid var(--border-subtle);">
+        <div style="font-weight:800;font-size:0.86rem;color:var(--clr-blue-light);margin-bottom:6px;">
+          <i class="fab fa-apple"></i> iPhone / iPad (Safari)
+        </div>
+        <div style="font-size:0.82rem;color:var(--txt-secondary);line-height:1.5;">
+          1. Open this page in <strong>Safari</strong>.<br>
+          2. Tap the <strong>Share</strong> button &rarr; <strong>Add to Home Screen</strong>.
+        </div>
+      </div>
+    </div>
+    <button type="button" class="btn btn-brand" style="width:100%;" onclick="closePhoneInstallModal()">Got It</button>
+  </div>
+</div>
+
 <script>
 let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  const btn = document.getElementById('installAppBtn');
-  if (btn) btn.style.display = 'inline-flex';
 });
 
-async function installPwaApp() {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  const btn = document.getElementById('installAppBtn');
-  if (btn) btn.style.display = 'none';
+async function installPhoneApp() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    return;
+  }
+  const modal = document.getElementById('phoneInstallModal');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closePhoneInstallModal() {
+  const modal = document.getElementById('phoneInstallModal');
+  if (modal) modal.style.display = 'none';
 }
 
 if ('serviceWorker' in navigator) {
