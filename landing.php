@@ -502,8 +502,8 @@ a { color: inherit; text-decoration: none; }
       </div>
 
       <div class="nav-actions">
-        <a href="download.php" class="btn btn-ghost" title="Download full project source (.zip)">
-          <i class="fas fa-download"></i> Download
+        <a href="download-desktop.php" class="btn btn-ghost" title="Download Windows Desktop App Installer">
+          <i class="fas fa-desktop"></i> Download App
         </a>
         <?php if ($isLoggedIn): ?>
           <a href="index.php" class="btn btn-brand">
@@ -545,8 +545,8 @@ a { color: inherit; text-decoration: none; }
                 <i class="fas fa-right-to-bracket"></i> Sign In
               </a>
             <?php endif; ?>
-            <a href="download.php" class="btn btn-ghost btn-lg">
-              <i class="fas fa-file-zipper"></i> Download System (.ZIP)
+            <a href="download-desktop.php" class="btn btn-ghost btn-lg">
+              <i class="fas fa-desktop"></i> Download Desktop Installer
             </a>
             <button type="button" id="installAppBtn" class="btn btn-ghost btn-lg" style="display:none;" onclick="installPwaApp()">
               <i class="fas fa-mobile-screen-button"></i> Install App
@@ -695,8 +695,8 @@ a { color: inherit; text-decoration: none; }
               <i class="fas fa-user-plus"></i> Get Started Now
             </a>
           <?php endif; ?>
-          <a href="download.php" class="btn btn-ghost btn-lg">
-            <i class="fas fa-download"></i> Download System (.ZIP)
+          <a href="download-desktop.php" class="btn btn-ghost btn-lg">
+            <i class="fas fa-download"></i> Download Desktop Installer
           </a>
         </div>
       </div>
@@ -706,7 +706,8 @@ a { color: inherit; text-decoration: none; }
 
 <footer class="footer">
   <div class="container">
-    Dinking Problems &mdash; Pickleball Tournament System
+    Dinking Problems &mdash; Pickleball Tournament System &bull;
+    <a href="download.php" style="color:var(--clr-pink-light);font-weight:600;">Download Source (.ZIP)</a>
   </div>
 </footer>
 
