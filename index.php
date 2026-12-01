@@ -1777,10 +1777,38 @@ body::before {
         </div>
       </div>
       <!-- Clean Category Switcher for Teams & Brackets -->
-      <div class="filter-pills" id="teamsCategoryPills" style="margin-bottom:12px;">
+      <div class="filter-pills" id="teamsCategoryPills" style="margin-bottom:14px;">
         <div class="filter-pill cat-pill pill-active-all" id="catpill-mens_doubles" onclick="switchCategory('mens_doubles')"><i class="fas fa-mars"></i> Men's Doubles</div>
         <div class="filter-pill cat-pill" id="catpill-womens_doubles" onclick="switchCategory('womens_doubles')"><i class="fas fa-venus"></i> Women's Doubles</div>
         <div class="filter-pill cat-pill" id="catpill-mixed_doubles" onclick="switchCategory('mixed_doubles')"><i class="fas fa-venus-mars"></i> Mixed Doubles</div>
+      </div>
+
+      <!-- Player Check-In Table (Pending Check-In) -->
+      <div class="mb-4" id="checkInSection">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="font-size:0.8rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--txt-muted);display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-clipboard-check" style="color:var(--clr-green);"></i>
+            <span>Player Check-In</span>
+            <span id="checkInCountBadge" class="badge badge-pending">0</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:0.75rem;color:var(--txt-muted);">Newly added pairs wait here until checked in to their bracket</span>
+            <button class="btn btn-green btn-xs" id="checkInAllBtn" onclick="checkInAllTeams()" style="display:none;">
+              <i class="fas fa-check-double"></i> Check In All
+            </button>
+          </div>
+        </div>
+        <div class="card"><div class="card-body" style="padding:0;" id="checkInTableContainer"></div></div>
+      </div>
+
+      <!-- Active / Checked-In Teams Section -->
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div style="font-size:0.8rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--txt-muted);display:flex;align-items:center;gap:8px;">
+          <i class="fas fa-users" style="color:var(--clr-brand-light);"></i>
+          <span>Active Teams (Checked-In)</span>
+          <span id="activeTeamsCountBadge" class="badge badge-in_progress">0</span>
+        </div>
+        <span style="font-size:0.75rem;color:var(--txt-muted);">Checked-in pairs ready for round-robin matches</span>
       </div>
       <div class="filter-pills" id="teamFilterPills">
         <div class="filter-pill pill-active-all" onclick="filterTeamsByBracket('all',this)">All Teams</div>
@@ -1828,6 +1856,7 @@ body::before {
           </button>
         </div>
       </div>
+      <div class="filter-pills" id="matchBracketPills"></div>
       <div class="card"><div class="card-body" style="padding:0;" id="matchesTableContainer"></div></div>
     </div>
 
@@ -2702,9 +2731,9 @@ async function openFinalSummaryModal() {
 const TAB_LOADERS = {
   courts:    loadCourts,
   teams:     loadTeams,
-  matches:   loadMatches,
+  matches:   () => { loadTeams(); loadMatches(); },
   history:   () => { loadTeams(); loadHistory(); },
-  standings: loadStandings,
+  standings: () => { loadTeams(); loadStandings(); },
   playoffs:  loadPlayoffs,
   recent:    loadRecentTournaments,
   admin:     loadAdminPanel,
@@ -3306,21 +3335,91 @@ async function deleteCourt(id) {
    TEAMS
 ═══════════════════════════════════════════ */
 let allTeams = [];
+let pendingCheckInTeams = [];
 let checkedOutTeams = [];
 async function loadTeams() {
-  const [active, checkedOut] = await Promise.all([
-    api(`api/teams.php?category=${currentCategory}&checked_out=0`),
+  const [pendingCheckIn, active, checkedOut] = await Promise.all([
+    api(`api/teams.php?category=${currentCategory}&checked_in=0&checked_out=0`),
+    api(`api/teams.php?category=${currentCategory}&checked_in=1&checked_out=0`),
     api(`api/teams.php?category=${currentCategory}&checked_out=1`)
   ]);
+  pendingCheckInTeams = pendingCheckIn || [];
   allTeams = active || [];
   checkedOutTeams = checkedOut || [];
+  renderCheckInTeams(pendingCheckInTeams);
   renderTeams(allTeams);
   renderCheckedOutTeams(checkedOutTeams);
+  updateBracketPairCounts();
   const sel = document.getElementById('historyTeamFilter');
   sel.innerHTML = '<option value="">All Teams</option>';
   allTeams.forEach(t => {
     sel.innerHTML += `<option value="${t.id}">${t.player1} / ${t.player2} (${t.bracket_name})</option>`;
   });
+}
+
+function renderCheckInTeams(teams) {
+  const badge = document.getElementById('checkInCountBadge');
+  if (badge) badge.textContent = teams.length;
+  const allBtn = document.getElementById('checkInAllBtn');
+  if (allBtn) allBtn.style.display = teams.length > 0 ? 'inline-flex' : 'none';
+  const c = document.getElementById('checkInTableContainer');
+  if (!c) return;
+  if (teams.length === 0) {
+    c.innerHTML = `<div class="empty-state" style="padding:24px 20px;"><p style="font-size:0.84rem;">No players waiting for check-in. Click <strong>Add Team</strong> to register a pair.</p></div>`;
+    return;
+  }
+  c.innerHTML = `<table class="data-table">
+    <thead><tr>
+      <th>Bracket</th>
+      <th>Pair</th>
+      <th>Player 1</th>
+      <th>Player 2</th>
+      <th>Registered At</th>
+      <th class="text-right">Actions</th>
+    </tr></thead>
+    <tbody>
+    ${teams.map(t => {
+      const dt = t.created_at ? new Date(t.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+      return `<tr>
+        <td><span class="b-avatar ba-${t.bracket_name}">${t.bracket_name}</span></td>
+        <td style="font-weight:600;">${t.player1} <span style="color:var(--txt-muted);">/</span> ${t.player2}</td>
+        <td>${t.player1}</td>
+        <td>${t.player2}</td>
+        <td style="font-size:0.8rem;color:var(--txt-muted);">${dt}</td>
+        <td class="text-right" style="white-space:nowrap;">
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            <button class="btn btn-green btn-xs" onclick="checkInTeam(${t.id})" title="Check in team to Bracket ${t.bracket_name}">
+              <i class="fas fa-check"></i> Check In
+            </button>
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm btn-icon" onclick="permanentDeleteTeam(${t.id})" title="Remove from check-in"><i class="fas fa-trash"></i></button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('')}
+    </tbody>
+  </table>`;
+}
+
+async function checkInTeam(id) {
+  const res = await api('api/teams.php?action=checkin', 'PUT', { id });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Team checked in!', 'success');
+  loadTeams();
+  loadMatches();
+  loadStandings();
+  loadPlayoffs();
+}
+
+async function checkInAllTeams() {
+  if (pendingCheckInTeams.length === 0) return;
+  const res = await api('api/teams.php?action=checkin_all', 'PUT', { category: currentCategory });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'All teams checked in!', 'success');
+  loadTeams();
+  loadMatches();
+  loadStandings();
+  loadPlayoffs();
 }
 
 function renderCheckedOutTeams(teams) {
@@ -3361,9 +3460,11 @@ function renderCheckedOutTeams(teams) {
 }
 
 function renderTeams(teams) {
+  const badge = document.getElementById('activeTeamsCountBadge');
+  if (badge) badge.textContent = allTeams.length;
   const c = document.getElementById('teamsTableContainer');
   if (teams.length === 0) {
-    c.innerHTML = `<div class="empty-state"><div class="empty-icon"><i class="fas fa-users"></i></div><p>No teams found in this bracket.</p></div>`;
+    c.innerHTML = `<div class="empty-state"><div class="empty-icon"><i class="fas fa-users"></i></div><p>No checked-in teams in this bracket yet.</p></div>`;
     return;
   }
   c.innerHTML = `<table class="data-table">
@@ -3424,7 +3525,7 @@ async function addTeam() {
   document.getElementById('player2').value = '';
   document.getElementById('teamPreview').textContent = '— / —';
   document.getElementById('player1').focus();
-  toast(`${player1} / ${player2} added!`);
+  toast(`${player1} / ${player2} added to Check-In table!`);
   loadTeams();
 }
 
@@ -3493,7 +3594,7 @@ async function permanentDeleteTeam(id) {
 });
 
 function openEditTeamModal(id) {
-  const team = allTeams.find(t => t.id == id);
+  const team = allTeams.find(t => t.id == id) || pendingCheckInTeams.find(t => t.id == id);
   if (!team) return;
   document.getElementById('editTeamId').value = team.id;
   document.getElementById('editPlayer1').value = team.player1 || '';
@@ -3524,6 +3625,7 @@ async function saveTeamEdit() {
 ═══════════════════════════════════════════ */
 async function loadMatches() {
   const bracketId = document.getElementById('matchBracketFilter').value;
+  syncMatchBracketPills(bracketId);
   const url = bracketId
     ? `api/matches.php?bracket_id=${bracketId}&category=${currentCategory}`
     : `api/matches.php?category=${currentCategory}`;
@@ -4957,17 +5059,111 @@ async function loadBrackets() {
   renderBracketUI(brackets);
 }
 
+function getBracketPairCounts() {
+  const counts = {};
+  (allTeams || []).forEach(t => {
+    const bid = String(t.bracket_id);
+    counts[bid] = (counts[bid] || 0) + 1;
+  });
+  return counts;
+}
+
+function formatPairLabel(n) {
+  return `${n} ${n === 1 ? 'pair' : 'pairs'}`;
+}
+
+function syncMatchBracketPills(selectedId) {
+  const val = String(selectedId || '');
+  document.querySelectorAll('#matchBracketPills .filter-pill').forEach(p => {
+    const bid = p.dataset.bid || '';
+    if (bid === val) {
+      const pkey = p.dataset.pkey || '';
+      const activeKey = val === '' ? 'all' : (['A', 'B', 'C', 'D'].includes(pkey) ? pkey : 'custom');
+      p.className = `filter-pill pill-active-${activeKey}`;
+    } else {
+      p.className = 'filter-pill';
+    }
+  });
+}
+
+function selectMatchBracketPill(bracketId) {
+  const sel = document.getElementById('matchBracketFilter');
+  if (sel) sel.value = bracketId;
+  syncMatchBracketPills(bracketId);
+  loadMatches();
+}
+
+function updateBracketPairCounts() {
+  const brackets = window.cachedBracketsList || [];
+  if (!brackets.length) return;
+  const counts = getBracketPairCounts();
+  const totalPairs = (allTeams || []).length;
+
+  // 1. Matches tab bracket pills
+  const matchPills = document.getElementById('matchBracketPills');
+  const matchSel = document.getElementById('matchBracketFilter');
+  const currentMatchBracket = matchSel ? String(matchSel.value || '') : '';
+  if (matchPills) {
+    matchPills.innerHTML = `<div class="filter-pill" data-bid="" onclick="selectMatchBracketPill('')">All Brackets <span class="badge badge-pending" style="margin-left:4px;font-size:0.7rem;">${formatPairLabel(totalPairs)}</span></div>` +
+      brackets.map(b => {
+        const cnt = counts[String(b.id)] || 0;
+        return `<div class="filter-pill" data-bid="${b.id}" data-pkey="${b.name}" onclick="selectMatchBracketPill('${b.id}')"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name} <span class="badge ${cnt > 0 ? 'badge-in_progress' : 'badge-pending'}" style="margin-left:4px;font-size:0.7rem;">${formatPairLabel(cnt)}</span></div>`;
+      }).join('');
+    syncMatchBracketPills(currentMatchBracket);
+  }
+
+  // 2. Matches dropdown labels
+  if (matchSel) {
+    const prev = matchSel.value;
+    matchSel.innerHTML = `<option value="">All Brackets (${formatPairLabel(totalPairs)})</option>` +
+      brackets.map(b => {
+        const cnt = counts[String(b.id)] || 0;
+        return `<option value="${b.id}">Bracket ${b.name} (${formatPairLabel(cnt)})</option>`;
+      }).join('');
+    if (prev) matchSel.value = prev;
+  }
+
+  // 3. Teams & Standings filter pill badges
+  document.querySelectorAll('#teamFilterPills .filter-pill, #standingFilterPills .filter-pill').forEach(pill => {
+    const bid = pill.dataset.bid;
+    let badge = pill.querySelector('.pair-cnt-badge');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'pair-cnt-badge badge badge-pending';
+      badge.style.cssText = 'margin-left:4px;font-size:0.7rem;';
+      pill.appendChild(badge);
+    }
+    const cnt = bid === 'all' ? totalPairs : (counts[String(bid)] || 0);
+    badge.textContent = formatPairLabel(cnt);
+    badge.className = `pair-cnt-badge badge ${cnt > 0 ? 'badge-in_progress' : 'badge-pending'}`;
+  });
+
+  // 4. Generate Round Robin modal bracket picker
+  document.querySelectorAll('#bracketPickerGrid .bracket-pick-btn').forEach(btn => {
+    const bid = String(btn.dataset.val || '');
+    const cnt = counts[bid] || 0;
+    let badge = btn.querySelector('.pair-cnt-badge');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'pair-cnt-badge';
+      badge.style.cssText = 'margin-left:auto;font-size:0.72rem;color:var(--txt-muted);font-weight:600;';
+      btn.appendChild(badge);
+    }
+    badge.textContent = formatPairLabel(cnt);
+  });
+}
+
 function renderBracketUI(brackets) {
   const teamPills = document.getElementById('teamFilterPills');
   if (teamPills) {
-    teamPills.innerHTML = `<div class="filter-pill pill-active-all" onclick="filterTeamsByBracket('all',this)">All Teams</div>` +
-      brackets.map(b => `<div class="filter-pill" data-pkey="${b.name}" onclick="filterTeamsByBracket(${b.id},this)"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name}</div>`).join('');
+    teamPills.innerHTML = `<div class="filter-pill pill-active-all" data-bid="all" onclick="filterTeamsByBracket('all',this)">All Teams</div>` +
+      brackets.map(b => `<div class="filter-pill" data-bid="${b.id}" data-pkey="${b.name}" onclick="filterTeamsByBracket(${b.id},this)"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name}</div>`).join('');
   }
 
   const standingPills = document.getElementById('standingFilterPills');
   if (standingPills) {
-    standingPills.innerHTML = `<div class="filter-pill pill-active-all" onclick="filterStandings('all',this)">All Brackets</div>` +
-      brackets.map(b => `<div class="filter-pill" data-pkey="${b.name}" onclick="filterStandings(${b.id},this)"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name}</div>`).join('');
+    standingPills.innerHTML = `<div class="filter-pill pill-active-all" data-bid="all" onclick="filterStandings('all',this)">All Brackets</div>` +
+      brackets.map(b => `<div class="filter-pill" data-bid="${b.id}" data-pkey="${b.name}" onclick="filterStandings(${b.id},this)"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name}</div>`).join('');
   }
 
   const matchSel = document.getElementById('matchBracketFilter');
@@ -5004,6 +5200,8 @@ function renderBracketUI(brackets) {
       </div>
     `).join('');
   }
+
+  updateBracketPairCounts();
 }
 
 function renderManageBracketsList(brackets) {

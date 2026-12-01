@@ -17,7 +17,7 @@ switch ($method) {
         $stats = [
             'total_users'       => (int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn(),
             'total_courts'      => (int)$pdo->query("SELECT COUNT(*) FROM courts")->fetchColumn(),
-            'total_teams'       => (int)$pdo->query("SELECT COUNT(*) FROM teams WHERE is_checked_out = 0")->fetchColumn(),
+            'total_teams'       => (int)$pdo->query("SELECT COUNT(*) FROM teams WHERE is_checked_in = 1 AND is_checked_out = 0")->fetchColumn(),
             'completed_matches' => (int)$pdo->query("SELECT COUNT(*) FROM matches WHERE status = 'completed'")->fetchColumn(),
             'past_tournaments'  => (int)$pdo->query("SELECT COUNT(*) FROM past_tournaments")->fetchColumn(),
         ];
@@ -25,7 +25,7 @@ switch ($method) {
         $users = $pdo->query("
             SELECT u.id, u.full_name, u.username, u.role, u.created_at,
                 (SELECT COUNT(*) FROM courts c WHERE c.user_id = u.id) AS courts_count,
-                (SELECT COUNT(*) FROM teams t WHERE t.user_id = u.id AND t.is_checked_out = 0) AS teams_count,
+                (SELECT COUNT(*) FROM teams t WHERE t.user_id = u.id AND t.is_checked_in = 1 AND t.is_checked_out = 0) AS teams_count,
                 (SELECT COUNT(*) FROM matches m WHERE m.user_id = u.id AND m.status = 'completed') AS matches_count,
                 (SELECT COUNT(*) FROM past_tournaments pt WHERE pt.user_id = u.id) AS archives_count
             FROM users u

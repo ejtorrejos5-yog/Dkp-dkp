@@ -48,6 +48,8 @@ try {
         `player1` VARCHAR(100) NOT NULL,
         `player2` VARCHAR(100) NOT NULL,
         `category` VARCHAR(30) NOT NULL DEFAULT 'mens_doubles',
+        `is_checked_in` TINYINT(1) NOT NULL DEFAULT 1,
+        `checked_in_at` TIMESTAMP NULL DEFAULT NULL,
         `is_checked_out` TINYINT(1) NOT NULL DEFAULT 0,
         `checked_out_at` TIMESTAMP NULL DEFAULT NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -121,8 +123,14 @@ try {
         }
     }
 
-    // Add soft check-out columns to teams if not present
+    // Add check-in & soft check-out columns to teams if not present
     $teamCols = $pdo->query("SHOW COLUMNS FROM `teams`")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('is_checked_in', $teamCols)) {
+        $pdo->exec("ALTER TABLE `teams` ADD COLUMN `is_checked_in` TINYINT(1) NOT NULL DEFAULT 1");
+    }
+    if (!in_array('checked_in_at', $teamCols)) {
+        $pdo->exec("ALTER TABLE `teams` ADD COLUMN `checked_in_at` TIMESTAMP NULL DEFAULT NULL");
+    }
     if (!in_array('is_checked_out', $teamCols)) {
         $pdo->exec("ALTER TABLE `teams` ADD COLUMN `is_checked_out` TINYINT(1) NOT NULL DEFAULT 0");
     }

@@ -90,7 +90,7 @@ switch ($method) {
                 JOIN brackets b ON t.bracket_id = b.id
                 LEFT JOIN matches m ON (m.team1_id = t.id OR m.team2_id = t.id)
             ";
-            $where = ["t.user_id = ?", "t.is_checked_out = 0"];
+            $where = ["t.user_id = ?", "t.is_checked_in = 1", "t.is_checked_out = 0"];
             $params = [$userId];
             if ($bracketId) { $where[] = "t.bracket_id = ?"; $params[] = $bracketId; }
             if ($category)  { $where[] = "t.category = ?";   $params[] = $category; }
@@ -467,7 +467,7 @@ switch ($method) {
                     (SELECT COUNT(*) FROM matches m3 WHERE m3.user_id = t.user_id AND (m3.team1_id = t.id OR m3.team2_id = t.id) AND m3.status = 'completed') AS games_played
                 FROM teams t
                 JOIN brackets b ON t.bracket_id = b.id
-                WHERE t.user_id = ? AND t.category = ? AND t.is_checked_out = 0
+                WHERE t.user_id = ? AND t.category = ? AND t.is_checked_in = 1 AND t.is_checked_out = 0
                 ORDER BY wait_minutes DESC, games_played ASC, t.id ASC
             ");
             $tStmt->execute([$userId, $category]);
@@ -496,7 +496,7 @@ switch ($method) {
                 JOIN teams t1 ON m.team1_id = t1.id
                 JOIN teams t2 ON m.team2_id = t2.id
                 JOIN brackets b ON m.bracket_id = b.id
-                WHERE m.user_id = ? AND m.status = 'pending' AND m.category = ? AND t1.is_checked_out = 0 AND t2.is_checked_out = 0
+                WHERE m.user_id = ? AND m.status = 'pending' AND m.category = ? AND t1.is_checked_in = 1 AND t2.is_checked_in = 1 AND t1.is_checked_out = 0 AND t2.is_checked_out = 0
             ");
             $mStmt->execute([$userId, $category]);
             $pendingRows = $mStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -596,7 +596,7 @@ switch ($method) {
             $gameLimit = $bracket['game_limit'];
 
             // Get active teams in bracket & category for this user
-            $stmt = $pdo->prepare("SELECT id FROM teams WHERE user_id = ? AND bracket_id = ? AND category = ? AND is_checked_out = 0 ORDER BY id");
+            $stmt = $pdo->prepare("SELECT id FROM teams WHERE user_id = ? AND bracket_id = ? AND category = ? AND is_checked_in = 1 AND is_checked_out = 0 ORDER BY id");
             $stmt->execute([$userId, $bracketId, $category]);
             $teams = $stmt->fetchAll(PDO::FETCH_COLUMN);
 

@@ -103,7 +103,7 @@ switch ($method) {
                 FROM teams t
                 JOIN brackets b ON t.bracket_id = b.id
                 LEFT JOIN matches m ON (m.team1_id = t.id OR m.team2_id = t.id)
-                WHERE t.user_id = ? AND t.category = ? AND t.is_checked_out = 0
+                WHERE t.user_id = ? AND t.category = ? AND t.is_checked_in = 1 AND t.is_checked_out = 0
                 GROUP BY t.id, t.player1, t.player2, b.name
                 ORDER BY b.name, wins DESC, losses ASC
             ");

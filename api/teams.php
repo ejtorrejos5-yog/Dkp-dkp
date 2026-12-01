@@ -11,9 +11,14 @@ switch ($method) {
         $bracketId  = $_GET['bracket_id'] ?? null;
         $category   = $_GET['category'] ?? null;
         $checkedOut = isset($_GET['checked_out']) && $_GET['checked_out'] == '1' ? 1 : 0;
+        $checkedIn  = isset($_GET['checked_in']) ? ((string)$_GET['checked_in'] === '0' ? 0 : 1) : 1;
 
         $where = ["t.user_id = ?", "t.is_checked_out = ?"];
         $params = [$userId, $checkedOut];
+        if ($checkedOut === 0) {
+            $where[] = "t.is_checked_in = ?";
+            $params[] = $checkedIn;
+        }
         if ($bracketId) { $where[] = "t.bracket_id = ?"; $params[] = $bracketId; }
         if ($category)  { $where[] = "t.category = ?";   $params[] = $category; }
 
@@ -24,7 +29,13 @@ switch ($method) {
             JOIN brackets b ON t.bracket_id = b.id
         ";
         $sql .= " WHERE " . implode(' AND ', $where);
-        $sql .= $checkedOut ? " ORDER BY t.checked_out_at DESC, t.id DESC" : " ORDER BY b.name, t.id";
+        if ($checkedOut) {
+            $sql .= " ORDER BY t.checked_out_at DESC, t.id DESC";
+        } elseif ($checkedIn === 0) {
+            $sql .= " ORDER BY t.created_at DESC, t.id DESC";
+        } else {
+            $sql .= " ORDER BY b.name, t.id";
+        }
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -39,20 +50,33 @@ switch ($method) {
             break;
         }
         $category = !empty($data['category']) ? $data['category'] : 'mens_doubles';
-        $stmt = $pdo->prepare("INSERT INTO teams (user_id, bracket_id, player1, player2, category, is_checked_out) VALUES (?, ?, ?, ?, ?, 0)");
+        $stmt = $pdo->prepare("INSERT INTO teams (user_id, bracket_id, player1, player2, category, is_checked_in, is_checked_out) VALUES (?, ?, ?, ?, ?, 0, 0)");
         $stmt->execute([$userId, $data['bracket_id'], $data['player1'], $data['player2'], $category]);
-        echo json_encode(['id' => $pdo->lastInsertId(), 'message' => 'Team added successfully']);
+        echo json_encode(['id' => $pdo->lastInsertId(), 'message' => 'Team added to Check-In table!']);
         break;
 
     case 'PUT':
         $data = json_decode(file_get_contents('php://input'), true);
+        if ($action === 'checkin_all') {
+            $category = !empty($data['category']) ? $data['category'] : 'mens_doubles';
+            $stmt = $pdo->prepare("UPDATE teams SET is_checked_in = 1, checked_in_at = NOW() WHERE user_id = ? AND category = ? AND is_checked_in = 0 AND is_checked_out = 0");
+            $stmt->execute([$userId, $category]);
+            echo json_encode(['message' => 'All pending teams checked in!']);
+            break;
+        }
         if (empty($data['id'])) {
             http_response_code(400);
             echo json_encode(['error' => 'Team ID is required']);
             break;
         }
+        if ($action === 'checkin') {
+            $stmt = $pdo->prepare("UPDATE teams SET is_checked_in = 1, checked_in_at = NOW() WHERE id = ? AND user_id = ?");
+            $stmt->execute([$data['id'], $userId]);
+            echo json_encode(['message' => 'Team checked in to active bracket!']);
+            break;
+        }
         if ($action === 'restore') {
-            $stmt = $pdo->prepare("UPDATE teams SET is_checked_out = 0, checked_out_at = NULL WHERE id = ? AND user_id = ?");
+            $stmt = $pdo->prepare("UPDATE teams SET is_checked_out = 0, checked_out_at = NULL, is_checked_in = 1 WHERE id = ? AND user_id = ?");
             $stmt->execute([$data['id'], $userId]);
             echo json_encode(['message' => 'Team restored to active bracket!']);
             break;
