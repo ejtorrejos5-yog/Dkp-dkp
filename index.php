@@ -1,7 +1,12 @@
 <?php
-session_start();
+require_once __DIR__ . '/config/database.php';
+dkp_start_session();
 if (empty($_SESSION['user_id'])) {
     header('Location: landing.php');
+    exit;
+}
+if (($_SESSION['role'] ?? '') === 'referee') {
+    header('Location: referee.php');
     exit;
 }
 $loggedInName = htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User', ENT_QUOTES, 'UTF-8');
@@ -1678,6 +1683,7 @@ body::before {
   <button class="mobile-nav-btn active" onclick="switchTab('courts',this)"><i class="fas fa-th-large"></i> Courts</button>
   <button class="mobile-nav-btn" onclick="switchTab('teams',this)"><i class="fas fa-users"></i> Teams</button>
   <button class="mobile-nav-btn" onclick="switchTab('matches',this)"><i class="fas fa-gamepad"></i> Matches</button>
+  <a class="mobile-nav-btn" href="open-play.php" style="text-decoration:none;"><i class="fas fa-table-tennis-paddle-ball"></i> Open Play</a>
   <button class="mobile-nav-btn" onclick="switchTab('history',this)"><i class="fas fa-history"></i> History</button>
   <button class="mobile-nav-btn" onclick="switchTab('standings',this)"><i class="fas fa-trophy"></i> Standings</button>
   <button class="mobile-nav-btn" onclick="switchTab('playoffs',this)"><i class="fas fa-sitemap"></i> Playoffs</button>
@@ -1702,6 +1708,9 @@ body::before {
     <button class="sidebar-item" id="nav-matches" onclick="switchTab('matches',this)">
       <i class="fas fa-gamepad"></i> Matches
     </button>
+    <a class="sidebar-item" id="nav-openplay" href="open-play.php" style="text-decoration:none;">
+      <i class="fas fa-table-tennis-paddle-ball"></i> Open Play
+    </a>
     <div class="sidebar-label">Records</div>
     <button class="sidebar-item" id="nav-history" onclick="switchTab('history',this)">
       <i class="fas fa-clock-rotate-left"></i> Match History
@@ -1858,6 +1867,79 @@ body::before {
       </div>
       <div class="filter-pills" id="matchBracketPills"></div>
       <div class="card"><div class="card-body" style="padding:0;" id="matchesTableContainer"></div></div>
+    </div>
+
+    <!-- ═══ OPEN PLAY TAB ═══ -->
+    <div class="tab-panel" id="tab-openplay">
+      <div class="page-header d-flex align-items-start justify-content-between flex-wrap gap-3">
+        <div>
+          <h1 class="page-title">Open Play</h1>
+          <p class="page-desc">Drop-in paddle stacking &amp; fair court rotation</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-ghost btn-sm" onclick="clearOpenPlaySession()" title="Clear all Open Play players and games">
+            <i class="fas fa-broom"></i> Clear Session
+          </button>
+          <button class="btn btn-green" onclick="openStartOpenPlayModal()">
+            <i class="fas fa-play"></i> Start / Auto-Match Game
+          </button>
+          <button class="btn btn-brand" onclick="openModal('addOpenPlayPlayerModal'); setTimeout(()=>document.getElementById('openPlayPlayerNames').focus(),150);">
+            <i class="fas fa-user-plus"></i> Add Player
+          </button>
+        </div>
+      </div>
+
+      <div id="openPlayStatsRow" class="stats-row" style="grid-template-columns:repeat(4,1fr);"></div>
+
+      <!-- Active Open Play Courts -->
+      <div class="mb-4">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="font-size:0.8rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--clr-green);display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-table-tennis-paddle-ball"></i>
+            <span>Active Open Play Courts</span>
+            <span id="openPlayActiveCount" class="badge badge-in_progress">0</span>
+          </div>
+          <span style="font-size:0.75rem;color:var(--txt-muted);">Finish a game to automatically rotate players back to the queue</span>
+        </div>
+        <div id="openPlayActiveGames" class="courts-grid"></div>
+      </div>
+
+      <!-- Paddle Stack / Waiting Queue -->
+      <div class="mb-4">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="font-size:0.8rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--clr-pink-light);display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-layer-group"></i>
+            <span>Paddle Queue (Waiting Players)</span>
+            <span id="openPlayQueueCount" class="badge badge-pending">0</span>
+          </div>
+          <span style="font-size:0.75rem;color:var(--txt-muted);">Ordered by longest wait time &amp; fewest games played</span>
+        </div>
+        <div class="card"><div class="card-body" style="padding:0;overflow-x:auto;" id="openPlayQueueContainer"></div></div>
+      </div>
+
+      <!-- Resting / Checked-Out Players -->
+      <div class="mb-4" id="openPlayBenchSection" style="display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="font-size:0.8rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--txt-muted);display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-mug-hot text-amber"></i>
+            <span>Resting / Checked-Out</span>
+            <span id="openPlayBenchCount" class="badge badge-pending">0</span>
+          </div>
+        </div>
+        <div class="card"><div class="card-body" style="padding:0;overflow-x:auto;" id="openPlayBenchContainer"></div></div>
+      </div>
+
+      <!-- Recent Open Play Games -->
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="font-size:0.8rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--txt-muted);display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-clock-rotate-left"></i>
+            <span>Recent Open Play Games</span>
+            <span id="openPlayRecentCount" class="badge badge-pending">0</span>
+          </div>
+        </div>
+        <div class="card"><div class="card-body" style="padding:0;overflow-x:auto;" id="openPlayRecentContainer"></div></div>
+      </div>
     </div>
 
     <!-- ═══ HISTORY TAB ═══ -->
@@ -2365,6 +2447,164 @@ body::before {
   </div>
 </div>
 
+<!-- Add Open Play Player Modal -->
+<div class="modal fade" id="addOpenPlayPlayerModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(236,0,140,0.2);color:var(--clr-pink-light);"><i class="fas fa-user-plus"></i></span>
+          Add Open Play Player(s)
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">Player Name(s)</label>
+          <textarea class="form-control" id="openPlayPlayerNames" rows="3" placeholder="Enter a name, or paste multiple names (one per line or separated by commas)"></textarea>
+          <div style="font-size:0.74rem;color:var(--txt-muted);margin-top:6px;">Tip: You can add several drop-in players at once by separating names with commas or new lines.</div>
+        </div>
+        <div>
+          <label class="form-label">Skill Level</label>
+          <select class="form-select" id="openPlaySkillLevel">
+            <option value="open">Open / All Levels</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" onclick="addOpenPlayPlayers()"><i class="fas fa-plus"></i> Add to Queue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Start / Auto-Match Open Play Game Modal -->
+<div class="modal fade" id="startOpenPlayGameModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(16,185,129,0.2);color:var(--clr-green);"><i class="fas fa-table-tennis-paddle-ball"></i></span>
+          Start Open Play Game
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">Court Name</label>
+          <input type="text" class="form-control" id="openPlayCourtInput" list="openPlayCourtOptions" placeholder="e.g., Court 1">
+          <datalist id="openPlayCourtOptions"></datalist>
+        </div>
+        <div style="padding:12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;font-size:0.86rem;">Quick Auto-Match</div>
+              <div style="font-size:0.74rem;color:var(--txt-muted);">Automatically pulls the next 4 waiting players</div>
+            </div>
+            <button type="button" class="btn btn-green btn-sm" onclick="autoMatchOpenPlay()">
+              <i class="fas fa-bolt"></i> Auto-Match Next 4
+            </button>
+          </div>
+        </div>
+        <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--txt-muted);margin-bottom:8px;">Or Manually Pick Players</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label class="form-label">Team 1 — Player 1</label>
+            <select class="form-select" id="opT1P1"></select>
+          </div>
+          <div>
+            <label class="form-label">Team 1 — Player 2</label>
+            <select class="form-select" id="opT1P2"></select>
+          </div>
+          <div>
+            <label class="form-label">Team 2 — Player 1</label>
+            <select class="form-select" id="opT2P1"></select>
+          </div>
+          <div>
+            <label class="form-label">Team 2 — Player 2</label>
+            <select class="form-select" id="opT2P2"></select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" onclick="startCustomOpenPlayGame()"><i class="fas fa-play"></i> Start Selected Game</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Finish Open Play Game Modal -->
+<div class="modal fade" id="finishOpenPlayGameModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(16,185,129,0.2);color:var(--clr-green);"><i class="fas fa-flag-checkered"></i></span>
+          Finish Open Play Game
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="finishOpenPlayGameId">
+        <div id="finishOpenPlayLabel" style="font-weight:700;font-size:0.9rem;text-align:center;margin-bottom:14px;"></div>
+        <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;">
+          <div>
+            <label class="form-label" id="finishOpT1Label" style="text-align:center;display:block;">Team 1 Score</label>
+            <input type="number" class="form-control" id="finishOpScore1" min="0" placeholder="Optional" style="text-align:center;font-weight:800;font-size:1.1rem;">
+          </div>
+          <div style="font-weight:900;color:var(--txt-muted);padding-top:18px;">VS</div>
+          <div>
+            <label class="form-label" id="finishOpT2Label" style="text-align:center;display:block;">Team 2 Score</label>
+            <input type="number" class="form-control" id="finishOpScore2" min="0" placeholder="Optional" style="text-align:center;font-weight:800;font-size:1.1rem;">
+          </div>
+        </div>
+        <div style="font-size:0.75rem;color:var(--txt-muted);text-align:center;margin-top:12px;">Scores are optional. Finishing rotates all players back to the bottom of the queue.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-green" onclick="submitFinishOpenPlayGame()"><i class="fas fa-check"></i> Finish &amp; Rotate Queue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Referee Mobile Scorer QR Modal -->
+<div class="modal fade" id="refereeQrModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(16,185,129,0.2);color:var(--clr-green);"><i class="fas fa-mobile-screen-button"></i></span>
+          Mobile Referee Scorer — <span id="refQrCourtName">Court</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body text-center">
+        <p style="font-size:0.84rem;color:var(--txt-secondary);margin-bottom:14px;">
+          Scan this QR code on the referee's phone. Scoring unlocks automatically once a match is <strong>Playing</strong> on this court, and submitting the final score records it immediately.
+        </p>
+        <div style="display:inline-block;padding:12px;background:#fff;border-radius:14px;margin-bottom:14px;">
+          <img id="refQrImg" src="" alt="Referee QR Code" style="width:210px;height:210px;display:block;">
+        </div>
+        <div class="input-group mb-2">
+          <input type="text" class="form-control" id="refQrLinkInput" readonly style="font-size:0.78rem;">
+          <button class="btn btn-brand btn-sm" type="button" onclick="copyRefereeLink()">
+            <i class="fas fa-copy"></i> Copy
+          </button>
+        </div>
+        <a id="refQrOpenBtn" href="#" target="_blank" class="btn btn-green btn-sm w-100 mt-1" style="text-decoration:none;">
+          <i class="fas fa-arrow-up-right-from-square"></i> Open Mobile Scoreboard
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Toast Container -->
 <div id="toast-container"></div>
 
@@ -2732,6 +2972,7 @@ const TAB_LOADERS = {
   courts:    loadCourts,
   teams:     loadTeams,
   matches:   () => { loadTeams(); loadMatches(); },
+  openplay:  loadOpenPlay,
   history:   () => { loadTeams(); loadHistory(); },
   standings: () => { loadTeams(); loadStandings(); },
   playoffs:  loadPlayoffs,
@@ -2789,8 +3030,8 @@ selectBracketPick(document.querySelector('.ba-pick'));
 window.matchesDataMap = window.matchesDataMap || {};
 window.cachedCourtsList = [];
 
-async function loadCourts() {
-  loading('courtsGrid');
+async function loadCourts(silent = false) {
+  if (!silent) loading('courtsGrid');
   const [courts, allMatches, playoffsData, queueData] = await Promise.all([
     api('api/courts.php'),
     api(`api/matches.php?category=${currentCategory}`),
@@ -2850,10 +3091,15 @@ async function loadCourts() {
         <div class="court-name">
           <span class="court-name-dot" style="background:${statusDotColor};"></span>
           <span>${c.name}</span>
-          ${c.bracket_name ? `<span class="b-avatar ba-${c.bracket_name}" style="width:24px;height:24px;font-size:0.75rem;" title="Bracket ${c.bracket_name} Court">${c.bracket_name}</span>` : ''}
+          ${Number(c.is_open_play) === 1
+            ? `<span class="badge" style="background:rgba(16,185,129,0.2);color:var(--clr-green);border:1px solid rgba(16,185,129,0.4);font-size:0.68rem;padding:2px 7px;" title="Open Play Court">OP</span>`
+            : (c.bracket_name ? `<span class="b-avatar ba-${c.bracket_name}" style="width:24px;height:24px;font-size:0.75rem;" title="Bracket ${c.bracket_name} Court">${c.bracket_name}</span>` : '')}
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="badge badge-${c.status}">${c.status.replace('_',' ')}</span>
+          <button class="btn btn-xs btn-ghost btn-icon" onclick="openRefereeQrModal(${c.id})" title="Connect Referee Mobile Scorer (QR / Link)">
+            <i class="fas fa-mobile-screen-button" style="color:var(--clr-green);"></i>
+          </button>
           <button class="btn btn-xs btn-ghost btn-icon" onclick="openEditCourtModal(${c.id})" title="Edit Court Name / Number">
             <i class="fas fa-pen"></i>
           </button>
@@ -2866,19 +3112,42 @@ async function loadCourts() {
       <!-- Exclusive Bracket Assignment Selector -->
       <div class="court-bracket-row">
         <span class="court-bracket-label"><i class="fas fa-filter text-brand me-1"></i>Bracket:</span>
-        <select class="court-bracket-sel" onchange="changeCourtBracket(${c.id}, this.value)" title="Select a bracket for this court">
-          <option value="" ${!c.bracket_id ? 'selected' : ''}>Select Bracket (Unrestricted)</option>
+        <select class="court-bracket-sel" onchange="changeCourtBracket(${c.id}, this.value)" title="Select a bracket or Open Play for this court">
+          <option value="" ${!c.bracket_id && Number(c.is_open_play) !== 1 ? 'selected' : ''}>Select Bracket (Unrestricted)</option>
+          <option value="open_play" ${Number(c.is_open_play) === 1 ? 'selected' : ''}>🏓 Open Play Exclusive</option>
           ${(window.cachedBracketsList && window.cachedBracketsList.length > 0 ? window.cachedBracketsList : [
             { id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }, { id: 4, name: 'D' }
           ]).map(b => {
             const dot = { A: '🔵', B: '🟢', C: '🟡', D: '🔴' }[b.name] || '🟣';
-            return `<option value="${b.id}" ${c.bracket_id == b.id ? 'selected' : ''}>${dot} Bracket ${b.name} Exclusive</option>`;
+            return `<option value="${b.id}" ${c.bracket_id == b.id && Number(c.is_open_play) !== 1 ? 'selected' : ''}>${dot} Bracket ${b.name} Exclusive</option>`;
           }).join('')}
         </select>
       </div>
 
-      <!-- LIVE / ACTIVE MATCH DISPLAY (ROUND ROBIN OR PLAYOFF) -->
-      ${c.active_playoff_id && c.active_playoff_team1 ? `
+      <!-- LIVE / ACTIVE MATCH DISPLAY (OPEN PLAY, ROUND ROBIN, OR PLAYOFF) -->
+      ${c.active_open_play_id && c.active_op_team1 ? `
+        <div class="court-live">
+          <div class="court-live-header">
+            <span class="live-dot"></span>
+            <span>Playing Now</span>
+            <span class="badge" style="margin-left:auto;font-size:0.7rem;background:rgba(16,185,129,0.22);color:var(--clr-green);">OPEN PLAY</span>
+          </div>
+          <div class="court-vs-display">
+            <div class="court-vs-team text-brand" style="text-align:right;">
+              <i class="fas fa-user-group me-1"></i>${c.active_op_team1}
+            </div>
+            <div class="court-vs-sep">VS</div>
+            <div class="court-vs-team" style="color:var(--clr-amber);text-align:left;">
+              <i class="fas fa-user-group me-1"></i>${c.active_op_team2}
+            </div>
+          </div>
+          <div style="margin-top:10px;">
+            <a href="open-play.php" class="btn btn-green btn-sm w-100" style="text-decoration:none;">
+              <i class="fas fa-table-tennis-paddle-ball"></i> Manage in Open Play
+            </a>
+          </div>
+        </div>
+      ` : c.active_playoff_id && c.active_playoff_team1 ? `
         <div class="court-live">
           <div class="court-live-header">
             <span class="live-dot"></span>
@@ -2922,7 +3191,7 @@ async function loadCourts() {
             <div class="court-vs-team text-brand" style="text-align:right;">
               <i class="fas fa-user-group me-1"></i>${c.active_team1}
             </div>
-            <div class="court-vs-sep">VS</div>
+            <div class="court-vs-sep">${(c.active_score1 !== null && c.active_score1 !== undefined) || (c.active_score2 !== null && c.active_score2 !== undefined) ? `${c.active_score1 ?? 0} : ${c.active_score2 ?? 0}` : 'VS'}</div>
             <div class="court-vs-team" style="color:var(--clr-amber);text-align:left;">
               <i class="fas fa-user-group me-1"></i>${c.active_team2}
             </div>
@@ -2947,7 +3216,16 @@ async function loadCourts() {
       ` : `
         <!-- ASSIGN & PLAY MATCH SECTION -->
         <div style="padding:14px 18px;background:var(--bg-surface);border-top:1px solid var(--border-subtle);flex:1;">
-          ${c.bracket_id ? `
+          ${Number(c.is_open_play) === 1 ? `
+            <div style="text-align:center;padding:12px 6px;">
+              <div style="font-size:0.8rem;color:var(--clr-green);font-weight:700;margin-bottom:8px;">
+                <i class="fas fa-table-tennis-paddle-ball me-1"></i> Reserved for Open Play
+              </div>
+              <a href="open-play.php" class="btn btn-green btn-sm w-100" style="text-decoration:none;">
+                <i class="fas fa-arrow-up-right-from-square"></i> Go to Open Play Courts
+              </a>
+            </div>
+          ` : c.bracket_id ? `
             <div style="font-size:0.75rem;font-weight:700;color:var(--txt-muted);text-transform:uppercase;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
               <span><i class="fas fa-lock text-brand me-1"></i>Bracket ${c.bracket_name} Matches</span>
               <span class="badge ${bracketMatches.length > 0 ? 'badge-in_progress' : 'badge-completed'}">${bracketMatches.length} pending</span>
@@ -3122,14 +3400,40 @@ function renderCourtsWaitingQueue(queueData, courts) {
   `;
 }
 
-// Auto-refresh waiting queue wait times every 30s when on Courts tab
-setInterval(() => {
+// Live auto-sync Courts & Waiting Queue so mobile referee score submissions update immediately
+function isUiBusyForAutoRefresh() {
+  if (document.querySelector('.modal.show')) return true;
+  const tag = (document.activeElement?.tagName || '').toUpperCase();
+  return tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA';
+}
+
+async function silentSyncCourts() {
+  if (isUiBusyForAutoRefresh()) return;
   if (currentTab === 'courts') {
-    api(`api/matches.php?action=waiting_queue&category=${currentCategory}`).then(qData => {
-      renderCourtsWaitingQueue(qData, window.cachedCourtsList || []);
-    });
+    await loadCourts(true);
+  } else if (currentTab === 'matches') {
+    await loadMatches(true);
+  } else if (currentTab === 'standings') {
+    await loadStandings();
   }
-}, 30000);
+}
+
+setInterval(silentSyncCourts, 4000);
+
+if (typeof BroadcastChannel !== 'undefined') {
+  const courtSyncCh = new BroadcastChannel('dkp_court_sync');
+  courtSyncCh.onmessage = (ev) => {
+    const t = ev?.data?.type;
+    if (t === 'score_submitted' || t === 'match_started') {
+      loadCourts();
+      loadMatches();
+      loadStandings();
+      loadPlayoffs();
+    } else if (t === 'live_score' && currentTab === 'courts' && !isUiBusyForAutoRefresh()) {
+      loadCourts();
+    }
+  };
+}
 
 async function addCourt() {
   const name = document.getElementById('courtName').value.trim();
@@ -3152,6 +3456,29 @@ function openEditCourtModal(id) {
   setTimeout(() => document.getElementById('editCourtName').focus(), 150);
 }
 
+function openRefereeQrModal(courtId) {
+  const court = (window.cachedCourtsList || []).find(c => c.id == courtId);
+  if (!court || !court.referee_token) {
+    toast('Referee link not ready yet — please refresh.', 'error');
+    return;
+  }
+  const base = window.location.href.replace(/[^/]*$/, '');
+  const url = `${base}referee.php?court=${court.id}&token=${encodeURIComponent(court.referee_token)}`;
+  document.getElementById('refQrCourtName').textContent = `Court ${court.name}`;
+  document.getElementById('refQrLinkInput').value = url;
+  document.getElementById('refQrOpenBtn').href = url;
+  document.getElementById('refQrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(url)}`;
+  openModal('refereeQrModal');
+}
+
+function copyRefereeLink() {
+  const inp = document.getElementById('refQrLinkInput');
+  if (!inp) return;
+  navigator.clipboard?.writeText(inp.value).then(() => toast('Referee link copied!')).catch(() => {
+    inp.select(); document.execCommand('copy'); toast('Referee link copied!');
+  });
+}
+
 async function saveCourtEdit() {
   const id = document.getElementById('editCourtId').value;
   const name = document.getElementById('editCourtName').value.trim();
@@ -3164,15 +3491,17 @@ async function saveCourtEdit() {
 }
 
 async function changeCourtBracket(courtId, bracketId) {
-  const val = bracketId ? parseInt(bracketId) : null;
+  const val = bracketId === 'open_play' ? 'open_play' : (bracketId ? parseInt(bracketId) : null);
   const res = await api('api/courts.php', 'PUT', { id: courtId, bracket_id: val });
   if (res.error) {
     toast(res.error, 'error');
     return;
   }
-  const foundBracket = (window.cachedBracketsList || []).find(b => b.id == val);
-  const bLabel = foundBracket ? `Bracket ${foundBracket.name}` : `Bracket #${val}`;
-  if (val) {
+  if (val === 'open_play') {
+    toast('Court is now exclusively set to Open Play!', 'info');
+  } else if (val) {
+    const foundBracket = (window.cachedBracketsList || []).find(b => b.id == val);
+    const bLabel = foundBracket ? `Bracket ${foundBracket.name}` : `Bracket #${val}`;
     toast(`Court is now exclusively set to ${bLabel}!`, 'info');
   } else {
     toast('Court bracket restriction removed', 'info');
@@ -3623,13 +3952,13 @@ async function saveTeamEdit() {
 /* ═══════════════════════════════════════════
    MATCHES
 ═══════════════════════════════════════════ */
-async function loadMatches() {
+async function loadMatches(silent = false) {
   const bracketId = document.getElementById('matchBracketFilter').value;
   syncMatchBracketPills(bracketId);
   const url = bracketId
     ? `api/matches.php?bracket_id=${bracketId}&category=${currentCategory}`
     : `api/matches.php?category=${currentCategory}`;
-  loading('matchesTableContainer');
+  if (!silent) loading('matchesTableContainer');
   const matches = await api(url);
   const c = document.getElementById('matchesTableContainer');
 
@@ -5177,7 +5506,7 @@ function renderBracketUI(brackets) {
   const courtSel = document.getElementById('courtBracket');
   if (courtSel) {
     const prev = courtSel.value;
-    courtSel.innerHTML = `<option value="">None (Any bracket can play)</option>` +
+    courtSel.innerHTML = `<option value="">None (Any bracket can play)</option><option value="open_play">🏓 Open Play Exclusive</option>` +
       brackets.map(b => `<option value="${b.id}">${bracketDot(b.name)} Bracket ${b.name}</option>`).join('');
     if (prev) courtSel.value = prev;
   }
@@ -5263,11 +5592,364 @@ async function deleteBracket(id, name) {
 }
 
 /* ═══════════════════════════════════════════
+   OPEN PLAY
+═══════════════════════════════════════════ */
+let openPlayState = { players: [], active_games: [], recent_games: [], courts: [] };
+
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const OP_SKILL_BADGE = {
+  open:         { label: 'Open',         cls: 'badge-in_progress' },
+  beginner:     { label: 'Beginner',     cls: 'badge-pending' },
+  intermediate: { label: 'Intermediate', cls: 'badge-completed' },
+  advanced:     { label: 'Advanced',     cls: 'badge-limit' }
+};
+
+async function loadOpenPlay() {
+  const data = await api('api/open_play.php');
+  if (!data || data.error) return;
+  openPlayState = data;
+  renderOpenPlay();
+}
+
+function renderOpenPlay() {
+  const players     = openPlayState.players || [];
+  const activeGames = openPlayState.active_games || [];
+  const recentGames = openPlayState.recent_games || [];
+
+  const waiting = players.filter(p => p.status === 'waiting');
+  const playing = players.filter(p => p.status === 'playing');
+  const bench   = players.filter(p => p.status === 'resting' || p.status === 'checked_out');
+
+  // Stats row
+  const statsEl = document.getElementById('openPlayStatsRow');
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div class="stat-card">
+        <div class="stat-icon si-blue"><i class="fas fa-layer-group"></i></div>
+        <div><div class="stat-num">${waiting.length}</div><div class="stat-label">Waiting in Queue</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon si-green"><i class="fas fa-person-running"></i></div>
+        <div><div class="stat-num">${playing.length}</div><div class="stat-label">On Court Now</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon si-amber"><i class="fas fa-table-tennis-paddle-ball"></i></div>
+        <div><div class="stat-num">${activeGames.length}</div><div class="stat-label">Active Games</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon si-purple"><i class="fas fa-check-double"></i></div>
+        <div><div class="stat-num">${recentGames.length}</div><div class="stat-label">Completed Games</div></div>
+      </div>
+    `;
+  }
+
+  // Active games
+  const actBadge = document.getElementById('openPlayActiveCount');
+  if (actBadge) actBadge.textContent = activeGames.length;
+  const actEl = document.getElementById('openPlayActiveGames');
+  if (actEl) {
+    if (activeGames.length === 0) {
+      actEl.innerHTML = `<div class="card" style="grid-column:1/-1;"><div class="card-body"><div class="empty-state" style="padding:26px 16px;"><div class="empty-icon"><i class="fas fa-table-tennis-paddle-ball"></i></div><p>No active Open Play games. Add at least 4 players and click <strong>Start / Auto-Match Game</strong>.</p></div></div></div>`;
+    } else {
+      actEl.innerHTML = activeGames.map(g => {
+        const t1 = g.team1_p2_name ? `${escHtml(g.team1_p1_name)} / ${escHtml(g.team1_p2_name)}` : escHtml(g.team1_p1_name || 'TBD');
+        const t2 = g.team2_p2_name ? `${escHtml(g.team2_p1_name)} / ${escHtml(g.team2_p2_name)}` : escHtml(g.team2_p1_name || 'TBD');
+        const mins = Math.max(0, parseInt(g.elapsed_minutes || 0));
+        return `
+          <div class="court-card st-in_use">
+            <div class="court-card-head">
+              <div>
+                <div class="court-name">${escHtml(g.court_name)}</div>
+                <span class="badge badge-in_progress" style="margin-top:4px;"><i class="fas fa-circle" style="font-size:0.5rem;"></i> Playing • ${mins}m</span>
+              </div>
+              <button class="btn btn-danger btn-xs btn-icon" onclick="cancelOpenPlayGame(${g.id})" title="Cancel game and return players to queue">
+                <i class="fas fa-xmark"></i>
+              </button>
+            </div>
+            <div style="padding:12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);margin:12px 0;text-align:center;">
+              <div style="font-weight:700;font-size:0.92rem;color:var(--txt-primary);">${t1}</div>
+              <div style="font-size:0.7rem;font-weight:800;color:var(--clr-pink-light);margin:4px 0;letter-spacing:1px;">VS</div>
+              <div style="font-weight:700;font-size:0.92rem;color:var(--txt-primary);">${t2}</div>
+            </div>
+            <button class="btn btn-green btn-sm w-100" onclick="openFinishOpenPlayModal(${g.id})">
+              <i class="fas fa-flag-checkered"></i> Finish &amp; Rotate Queue
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // Waiting queue
+  const qBadge = document.getElementById('openPlayQueueCount');
+  if (qBadge) qBadge.textContent = waiting.length;
+  const qEl = document.getElementById('openPlayQueueContainer');
+  if (qEl) {
+    if (waiting.length === 0) {
+      qEl.innerHTML = `<div class="empty-state" style="padding:28px 20px;"><p style="font-size:0.86rem;">No waiting players in the paddle queue. Click <strong>Add Player</strong> to check players in.</p></div>`;
+    } else {
+      qEl.innerHTML = `<table class="data-table">
+        <thead><tr>
+          <th style="width:60px;">Queue #</th>
+          <th>Player</th>
+          <th>Skill Level</th>
+          <th style="text-align:center;">Games</th>
+          <th style="text-align:center;">Wins</th>
+          <th style="text-align:center;">Waiting</th>
+          <th class="text-right">Actions</th>
+        </tr></thead>
+        <tbody>
+        ${waiting.map((p, idx) => {
+          const sk = OP_SKILL_BADGE[p.skill_level] || OP_SKILL_BADGE.open;
+          const wait = Math.max(0, parseInt(p.wait_minutes || 0));
+          const isNextUp = idx < 4;
+          return `<tr>
+            <td><span class="badge ${isNextUp ? 'badge-completed' : 'badge-pending'}">#${idx + 1}</span></td>
+            <td style="font-weight:700;">${escHtml(p.name)}${isNextUp ? ' <span style="font-size:0.68rem;color:var(--clr-green);font-weight:700;margin-left:4px;">NEXT UP</span>' : ''}</td>
+            <td><span class="badge ${sk.cls}">${sk.label}</span></td>
+            <td style="text-align:center;">${p.games_played}</td>
+            <td style="text-align:center;">${p.wins}</td>
+            <td style="text-align:center;color:var(--txt-muted);font-size:0.82rem;">${wait}m</td>
+            <td class="text-right" style="white-space:nowrap;">
+              <div style="display:inline-flex;align-items:center;gap:6px;">
+                <button class="btn btn-ghost btn-xs" onclick="toggleOpenPlayRest(${p.id})" title="Sit out / Rest">
+                  <i class="fas fa-mug-hot"></i> Rest
+                </button>
+                <button class="btn btn-ghost btn-xs" onclick="checkoutOpenPlayPlayer(${p.id})" title="Check out player">
+                  <i class="fas fa-right-from-bracket"></i>
+                </button>
+                <button class="btn btn-danger btn-xs btn-icon" onclick="deleteOpenPlayPlayer(${p.id})" title="Remove player">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>`;
+        }).join('')}
+        </tbody>
+      </table>`;
+    }
+  }
+
+  // Resting / Checked-Out
+  const benchSec = document.getElementById('openPlayBenchSection');
+  const benchBadge = document.getElementById('openPlayBenchCount');
+  const benchEl = document.getElementById('openPlayBenchContainer');
+  if (benchSec && benchEl) {
+    benchSec.style.display = bench.length > 0 ? 'block' : 'none';
+    if (benchBadge) benchBadge.textContent = bench.length;
+    if (bench.length > 0) {
+      benchEl.innerHTML = `<table class="data-table">
+        <thead><tr>
+          <th>Player</th>
+          <th>Status</th>
+          <th style="text-align:center;">Games</th>
+          <th class="text-right">Actions</th>
+        </tr></thead>
+        <tbody>
+        ${bench.map(p => `<tr>
+          <td style="font-weight:600;color:var(--txt-secondary);">${escHtml(p.name)}</td>
+          <td><span class="badge badge-pending">${p.status === 'resting' ? 'Resting' : 'Checked Out'}</span></td>
+          <td style="text-align:center;">${p.games_played}</td>
+          <td class="text-right" style="white-space:nowrap;">
+            <button class="btn btn-green btn-xs" onclick="rejoinOpenPlayPlayer(${p.id})">
+              <i class="fas fa-rotate-left"></i> Rejoin Queue
+            </button>
+            <button class="btn btn-danger btn-xs btn-icon ms-1" onclick="deleteOpenPlayPlayer(${p.id})" title="Remove player">
+              <i class="fas fa-trash"></i>
+            </button>
+          </td>
+        </tr>`).join('')}
+        </tbody>
+      </table>`;
+    }
+  }
+
+  // Recent completed games
+  const recBadge = document.getElementById('openPlayRecentCount');
+  if (recBadge) recBadge.textContent = recentGames.length;
+  const recEl = document.getElementById('openPlayRecentContainer');
+  if (recEl) {
+    if (recentGames.length === 0) {
+      recEl.innerHTML = `<div class="empty-state" style="padding:24px 20px;"><p style="font-size:0.84rem;">No completed Open Play games yet.</p></div>`;
+    } else {
+      recEl.innerHTML = `<table class="data-table">
+        <thead><tr>
+          <th>Court</th>
+          <th>Team 1</th>
+          <th style="text-align:center;">Score</th>
+          <th>Team 2</th>
+          <th class="text-right">Ended</th>
+        </tr></thead>
+        <tbody>
+        ${recentGames.map(g => {
+          const t1 = g.team1_p2_name ? `${escHtml(g.team1_p1_name)} / ${escHtml(g.team1_p2_name)}` : escHtml(g.team1_p1_name || '—');
+          const t2 = g.team2_p2_name ? `${escHtml(g.team2_p1_name)} / ${escHtml(g.team2_p2_name)}` : escHtml(g.team2_p1_name || '—');
+          const hasScore = g.team1_score !== null && g.team2_score !== null;
+          const w1 = hasScore && +g.team1_score > +g.team2_score;
+          const w2 = hasScore && +g.team2_score > +g.team1_score;
+          const dt = g.ended_at ? new Date(g.ended_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '—';
+          return `<tr>
+            <td><span class="badge badge-pending">${escHtml(g.court_name)}</span></td>
+            <td style="font-weight:${w1?'700':'500'};color:${w1?'var(--clr-green)':'inherit'};">${w1?'<i class="fas fa-crown text-amber me-1"></i>':''}${t1}</td>
+            <td style="text-align:center;font-weight:800;">${hasScore ? `${g.team1_score} : ${g.team2_score}` : '—'}</td>
+            <td style="font-weight:${w2?'700':'500'};color:${w2?'var(--clr-green)':'inherit'};">${w2?'<i class="fas fa-crown text-amber me-1"></i>':''}${t2}</td>
+            <td class="text-right" style="font-size:0.8rem;color:var(--txt-muted);">${dt}</td>
+          </tr>`;
+        }).join('')}
+        </tbody>
+      </table>`;
+    }
+  }
+}
+
+async function addOpenPlayPlayers() {
+  const name = document.getElementById('openPlayPlayerNames').value.trim();
+  const skill_level = document.getElementById('openPlaySkillLevel').value;
+  if (!name) { toast('Please enter at least one player name', 'error'); return; }
+  const res = await api('api/open_play.php?action=add_player', 'POST', { name, skill_level });
+  if (res.error) { toast(res.error, 'error'); return; }
+  document.getElementById('openPlayPlayerNames').value = '';
+  closeModal('addOpenPlayPlayerModal');
+  toast(res.message || 'Player added!');
+  loadOpenPlay();
+}
+
+function openStartOpenPlayModal() {
+  const waiting = (openPlayState.players || []).filter(p => p.status === 'waiting');
+  const activeNames = new Set((openPlayState.active_games || []).map(g => g.court_name));
+  const courts = openPlayState.courts || [];
+
+  // Populate datalist & pick first free court
+  const dl = document.getElementById('openPlayCourtOptions');
+  if (dl) {
+    const opts = courts.length > 0 ? courts.map(c => `Court ${c.name}`) : ['Court 1', 'Court 2', 'Court 3', 'Court 4'];
+    dl.innerHTML = opts.map(o => `<option value="${escHtml(o)}"></option>`).join('');
+    const free = opts.find(o => !activeNames.has(o)) || `Court ${activeNames.size + 1}`;
+    document.getElementById('openPlayCourtInput').value = free;
+  }
+
+  const optionsHtml = `<option value="">-- Select Player --</option>` +
+    waiting.map((p, i) => `<option value="${p.id}">#${i + 1} ${escHtml(p.name)} (${p.games_played}g)</option>`).join('');
+  ['opT1P1', 'opT1P2', 'opT2P1', 'opT2P2'].forEach((id, idx) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = optionsHtml;
+    if (waiting[idx]) sel.value = String(waiting[idx].id);
+  });
+
+  openModal('startOpenPlayGameModal');
+}
+
+async function autoMatchOpenPlay() {
+  const court_name = document.getElementById('openPlayCourtInput').value.trim() || 'Court 1';
+  const res = await api('api/open_play.php?action=auto_match', 'POST', { court_name });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('startOpenPlayGameModal');
+  toast(res.message || 'Open Play game started!');
+  loadOpenPlay();
+}
+
+async function startCustomOpenPlayGame() {
+  const court_name = document.getElementById('openPlayCourtInput').value.trim() || 'Court 1';
+  const team1_p1_id = document.getElementById('opT1P1').value;
+  const team1_p2_id = document.getElementById('opT1P2').value;
+  const team2_p1_id = document.getElementById('opT2P1').value;
+  const team2_p2_id = document.getElementById('opT2P2').value;
+  const res = await api('api/open_play.php?action=start_game', 'POST', {
+    court_name, team1_p1_id, team1_p2_id, team2_p1_id, team2_p2_id
+  });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('startOpenPlayGameModal');
+  toast(res.message || 'Game started!');
+  loadOpenPlay();
+}
+
+function openFinishOpenPlayModal(gameId) {
+  const g = (openPlayState.active_games || []).find(x => x.id == gameId);
+  if (!g) return;
+  const t1 = g.team1_p2_name ? `${g.team1_p1_name} / ${g.team1_p2_name}` : (g.team1_p1_name || 'Team 1');
+  const t2 = g.team2_p2_name ? `${g.team2_p1_name} / ${g.team2_p2_name}` : (g.team2_p1_name || 'Team 2');
+  document.getElementById('finishOpenPlayGameId').value = g.id;
+  document.getElementById('finishOpenPlayLabel').textContent = `${g.court_name}: ${t1} vs ${t2}`;
+  document.getElementById('finishOpT1Label').textContent = t1;
+  document.getElementById('finishOpT2Label').textContent = t2;
+  document.getElementById('finishOpScore1').value = '';
+  document.getElementById('finishOpScore2').value = '';
+  openModal('finishOpenPlayGameModal');
+}
+
+async function submitFinishOpenPlayGame() {
+  const game_id = document.getElementById('finishOpenPlayGameId').value;
+  const team1_score = document.getElementById('finishOpScore1').value;
+  const team2_score = document.getElementById('finishOpScore2').value;
+  const res = await api('api/open_play.php?action=finish_game', 'POST', { game_id, team1_score, team2_score });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('finishOpenPlayGameModal');
+  toast(res.message || 'Game finished!');
+  loadOpenPlay();
+}
+
+async function cancelOpenPlayGame(gameId) {
+  const yes = await confirm2('Cancel Open Play Game', 'Return all players in this game back to the waiting queue?', 'Cancel Game', 'btn-danger', 'fa-xmark');
+  if (!yes) return;
+  const res = await api('api/open_play.php?action=cancel_game', 'POST', { game_id: gameId });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Game cancelled', 'info');
+  loadOpenPlay();
+}
+
+async function toggleOpenPlayRest(id) {
+  const res = await api('api/open_play.php?action=toggle_rest', 'PUT', { id });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Updated', 'info');
+  loadOpenPlay();
+}
+
+async function checkoutOpenPlayPlayer(id) {
+  const res = await api('api/open_play.php?action=checkout', 'PUT', { id });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Checked out', 'info');
+  loadOpenPlay();
+}
+
+async function rejoinOpenPlayPlayer(id) {
+  const res = await api('api/open_play.php?action=rejoin', 'PUT', { id });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Rejoined queue!');
+  loadOpenPlay();
+}
+
+async function deleteOpenPlayPlayer(id) {
+  const res = await api('api/open_play.php', 'DELETE', { id });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Player removed', 'info');
+  loadOpenPlay();
+}
+
+async function clearOpenPlaySession() {
+  const yes = await confirm2('Clear Open Play Session', 'Remove all Open Play players and game history for this session?', 'Clear Session', 'btn-danger', 'fa-broom');
+  if (!yes) return;
+  const res = await api('api/open_play.php?action=clear_session', 'DELETE', {});
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Session cleared', 'info');
+  loadOpenPlay();
+}
+
+/* ═══════════════════════════════════════════
    BOOT
 ═══════════════════════════════════════════ */
 syncCategoryUI();
 syncCategoryStatus();
-loadBrackets().then(() => loadCourts());
+loadBrackets().then(() => {
+  if (window.location.hash === '#openplay') {
+    switchTab('openplay', document.getElementById('nav-openplay'));
+  } else {
+    loadCourts();
+  }
+});
 </script>
 </body>
 </html>

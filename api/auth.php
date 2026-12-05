@@ -1,7 +1,7 @@
 <?php
-session_start();
 header('Content-Type: application/json');
 require_once __DIR__ . '/../config/database.php';
+dkp_start_session();
 
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
@@ -11,9 +11,11 @@ if ($method === 'GET' && $action === 'me') {
         echo json_encode([
             'authenticated' => true,
             'user' => [
-                'id'        => $_SESSION['user_id'],
-                'username'  => $_SESSION['username'],
-                'full_name' => $_SESSION['full_name']
+                'id'           => $_SESSION['user_id'],
+                'username'     => $_SESSION['username'],
+                'full_name'    => $_SESSION['full_name'],
+                'role'         => $_SESSION['role'] ?? 'organizer',
+                'organizer_id' => $_SESSION['organizer_id'] ?? null
             ]
         ]);
     } else {
@@ -26,10 +28,13 @@ if ($method === 'POST') {
     $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
     if ($action === 'register') {
-        $fullName = trim($data['full_name'] ?? '');
-        $username = trim($data['username'] ?? '');
-        $password = $data['password'] ?? '';
-        $confirm  = $data['confirm_password'] ?? '';
+        $fullName      = trim($data['full_name'] ?? '');
+        $username      = trim($data['username'] ?? '');
+        $password      = $data['password'] ?? '';
+        $confirm       = $data['confirm_password'] ?? '';
+        $role          = ($data['role'] ?? '') === 'referee' ? 'referee' : 'organizer';
+        $orgUsername   = trim($data['organizer_username'] ?? '');
+        $organizerId   = null;
 
         if ($fullName === '' || $username === '' || $password === '') {
             http_response_code(400);
@@ -61,23 +66,44 @@ if ($method === 'POST') {
             exit;
         }
 
+        // Optional organizer linking for referee accounts
+        if ($role === 'referee' && $orgUsername !== '') {
+            $orgChk = $pdo->prepare("SELECT id FROM users WHERE username = ? AND role IN ('organizer','admin') LIMIT 1");
+            $orgChk->execute([$orgUsername]);
+            $orgRow = $orgChk->fetch(PDO::FETCH_ASSOC);
+            if (!$orgRow) {
+                http_response_code(400);
+                echo json_encode(['error' => "Organizer username \"$orgUsername\" was not found. Leave blank to access all active courts."]);
+                exit;
+            }
+            $organizerId = (int)$orgRow['id'];
+        }
+
         $hash = password_hash($password, PASSWORD_DEFAULT);
-        $ins = $pdo->prepare("INSERT INTO users (full_name, username, password_hash) VALUES (?, ?, ?)");
-        $ins->execute([$fullName, $username, $hash]);
+        $ins = $pdo->prepare("INSERT INTO users (full_name, username, password_hash, role, organizer_id) VALUES (?, ?, ?, ?, ?)");
+        $ins->execute([$fullName, $username, $hash, $role, $organizerId]);
 
         $uid = $pdo->lastInsertId();
-        $_SESSION['user_id']   = (int)$uid;
-        $_SESSION['username']  = $username;
-        $_SESSION['full_name'] = $fullName;
-        $_SESSION['role']      = 'organizer';
+        $_SESSION['user_id']      = (int)$uid;
+        $_SESSION['username']     = $username;
+        $_SESSION['full_name']    = $fullName;
+        $_SESSION['role']         = $role;
+        $_SESSION['organizer_id'] = $organizerId;
+        dkp_issue_remember_token($pdo, (int)$uid);
 
-        echo json_encode(['message' => 'Account created! Redirecting to dashboard...']);
+        $redirect = $role === 'referee' ? 'referee.php' : 'index.php';
+        echo json_encode([
+            'message'  => $role === 'referee' ? 'Referee account created! Opening Mobile Scorer...' : 'Account created! Redirecting to dashboard...',
+            'role'     => $role,
+            'redirect' => $redirect
+        ]);
         exit;
     }
 
     if ($action === 'login') {
-        $username = trim($data['username'] ?? '');
-        $password = $data['password'] ?? '';
+        $username     = trim($data['username'] ?? '');
+        $password     = $data['password'] ?? '';
+        $selectedRole = trim($data['role'] ?? '');
 
         if ($username === '' || $password === '') {
             http_response_code(400);
@@ -95,16 +121,36 @@ if ($method === 'POST') {
             exit;
         }
 
-        $_SESSION['user_id']   = (int)$user['id'];
-        $_SESSION['username']  = $user['username'];
-        $_SESSION['full_name'] = $user['full_name'];
-        $_SESSION['role']      = $user['role'] ?? 'organizer';
+        $actualRole = $user['role'] ?? 'organizer';
+        if ($selectedRole === 'referee' && $actualRole !== 'referee') {
+            http_response_code(403);
+            echo json_encode(['error' => 'This account is an Organizer/Admin account. Please select Organizer role to sign in.']);
+            exit;
+        }
+        if ($selectedRole === 'organizer' && $actualRole === 'referee') {
+            http_response_code(403);
+            echo json_encode(['error' => 'This account is a Referee account. Please select Referee role to sign in.']);
+            exit;
+        }
 
-        echo json_encode(['message' => 'Login successful!']);
+        $_SESSION['user_id']      = (int)$user['id'];
+        $_SESSION['username']     = $user['username'];
+        $_SESSION['full_name']    = $user['full_name'];
+        $_SESSION['role']         = $actualRole;
+        $_SESSION['organizer_id'] = !empty($user['organizer_id']) ? (int)$user['organizer_id'] : null;
+        dkp_issue_remember_token($pdo, (int)$user['id']);
+
+        $redirect = $actualRole === 'referee' ? 'referee.php' : 'index.php';
+        echo json_encode([
+            'message'  => 'Login successful!',
+            'role'     => $actualRole,
+            'redirect' => $redirect
+        ]);
         exit;
     }
 
     if ($action === 'logout') {
+        dkp_clear_remember_token($pdo);
         $_SESSION = [];
         session_destroy();
         echo json_encode(['message' => 'Logged out successfully.']);

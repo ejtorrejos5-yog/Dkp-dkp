@@ -1,7 +1,9 @@
 <?php
-session_start();
+require_once __DIR__ . '/config/database.php';
+dkp_start_session();
 if (!empty($_SESSION['user_id'])) {
-    header('Location: index.php');
+    $dest = (($_SESSION['role'] ?? '') === 'referee') ? 'referee.php' : 'index.php';
+    header('Location: ' . $dest);
     exit;
 }
 ?>
@@ -185,6 +187,44 @@ body {
 }
 .form-pane { display: none; }
 .form-pane.active { display: block; }
+.role-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+.role-opt {
+  padding: 10px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-input);
+  color: var(--txt-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: all 0.16s ease;
+}
+.role-opt.active {
+  border-color: var(--clr-pink);
+  background: rgba(236,0,140,0.18);
+  color: #fff;
+  box-shadow: 0 0 14px rgba(236,0,140,0.2);
+}
+.role-opt.active.ref-active {
+  border-color: var(--clr-green);
+  background: rgba(16,185,129,0.18);
+  box-shadow: 0 0 14px rgba(16,185,129,0.2);
+}
+.role-hint {
+  font-size: 0.72rem;
+  color: var(--txt-muted);
+  margin-top: 6px;
+}
 </style>
 </head>
 <body>
@@ -212,6 +252,19 @@ body {
   <!-- LOGIN FORM -->
   <form id="loginForm" class="form-pane active" onsubmit="handleLogin(event)">
     <div class="field">
+      <label>Sign In As (Role)</label>
+      <input type="hidden" id="loginRole" value="organizer">
+      <div class="role-picker">
+        <button type="button" class="role-opt active" id="loginRoleOrg" onclick="selectLoginRole('organizer')">
+          <i class="fas fa-trophy"></i> Organizer
+        </button>
+        <button type="button" class="role-opt" id="loginRoleRef" onclick="selectLoginRole('referee')">
+          <i class="fas fa-whistle fa-mobile-screen-button"></i> Referee
+        </button>
+      </div>
+      <div class="role-hint" id="loginRoleHint">Full access to courts, teams, brackets, matches &amp; playoffs.</div>
+    </div>
+    <div class="field">
       <label>Username</label>
       <input type="text" id="loginUsername" placeholder="Enter your username" required autocomplete="username">
     </div>
@@ -224,6 +277,23 @@ body {
 
   <!-- REGISTRATION FORM -->
   <form id="registerForm" class="form-pane" onsubmit="handleRegister(event)">
+    <div class="field">
+      <label>Account Role</label>
+      <input type="hidden" id="regRole" value="organizer">
+      <div class="role-picker">
+        <button type="button" class="role-opt active" id="regRoleOrg" onclick="selectRegRole('organizer')">
+          <i class="fas fa-trophy"></i> Organizer
+        </button>
+        <button type="button" class="role-opt" id="regRoleRef" onclick="selectRegRole('referee')">
+          <i class="fas fa-mobile-screen-button"></i> Referee
+        </button>
+      </div>
+      <div class="role-hint" id="regRoleHint">Organizers manage brackets, teams, courts &amp; schedules.</div>
+    </div>
+    <div class="field" id="regOrgLinkField" style="display:none;">
+      <label>Organizer Username <span style="opacity:0.65;text-transform:none;">(Optional)</span></label>
+      <input type="text" id="regOrganizerUsername" placeholder="Leave blank to see all active courts" autocomplete="off">
+    </div>
     <div class="field">
       <label>Full Name</label>
       <input type="text" id="regFullName" placeholder="Enter your full name" required autocomplete="name">
@@ -294,16 +364,36 @@ async function postAuth(action, payload, btn) {
   }
 }
 
+function selectLoginRole(role) {
+  document.getElementById('loginRole').value = role;
+  document.getElementById('loginRoleOrg').className = 'role-opt' + (role === 'organizer' ? ' active' : '');
+  document.getElementById('loginRoleRef').className = 'role-opt' + (role === 'referee' ? ' active ref-active' : '');
+  document.getElementById('loginRoleHint').textContent = role === 'referee'
+    ? 'Referee access: Court selection & live mobile scoring only.'
+    : 'Full access to courts, teams, brackets, matches & playoffs.';
+}
+
+function selectRegRole(role) {
+  document.getElementById('regRole').value = role;
+  document.getElementById('regRoleOrg').className = 'role-opt' + (role === 'organizer' ? ' active' : '');
+  document.getElementById('regRoleRef').className = 'role-opt' + (role === 'referee' ? ' active ref-active' : '');
+  document.getElementById('regOrgLinkField').style.display = role === 'referee' ? 'block' : 'none';
+  document.getElementById('regRoleHint').textContent = role === 'referee'
+    ? 'Referees can only select their assigned court and record live scores.'
+    : 'Organizers manage brackets, teams, courts & schedules.';
+}
+
 async function handleLogin(e) {
   e.preventDefault();
   clearAlert();
   const btn = e.target.querySelector('button[type="submit"]');
   const username = document.getElementById('loginUsername').value.trim();
   const password = document.getElementById('loginPassword').value;
+  const role     = document.getElementById('loginRole').value;
   try {
-    await postAuth('login', { username, password }, btn);
+    const data = await postAuth('login', { username, password, role }, btn);
     showAlert('Login successful! Redirecting...', 'success');
-    window.location.href = 'index.php';
+    window.location.href = data.redirect || (role === 'referee' ? 'referee.php' : 'index.php');
   } catch (err) {
     showAlert(err.message || 'Login failed', 'error');
   }
@@ -313,15 +403,17 @@ async function handleRegister(e) {
   e.preventDefault();
   clearAlert();
   const btn = e.target.querySelector('button[type="submit"]');
-  const full_name        = document.getElementById('regFullName').value.trim();
-  const username         = document.getElementById('regUsername').value.trim();
-  const password         = document.getElementById('regPassword').value;
-  const confirm_password = document.getElementById('regConfirm').value;
+  const full_name          = document.getElementById('regFullName').value.trim();
+  const username           = document.getElementById('regUsername').value.trim();
+  const password           = document.getElementById('regPassword').value;
+  const confirm_password   = document.getElementById('regConfirm').value;
+  const role               = document.getElementById('regRole').value;
+  const organizer_username = document.getElementById('regOrganizerUsername').value.trim();
 
   try {
-    await postAuth('register', { full_name, username, password, confirm_password }, btn);
-    showAlert('Account created! Redirecting...', 'success');
-    window.location.href = 'index.php';
+    const data = await postAuth('register', { full_name, username, password, confirm_password, role, organizer_username }, btn);
+    showAlert(data.message || 'Account created! Redirecting...', 'success');
+    window.location.href = data.redirect || (role === 'referee' ? 'referee.php' : 'index.php');
   } catch (err) {
     showAlert(err.message || 'Registration failed', 'error');
   }

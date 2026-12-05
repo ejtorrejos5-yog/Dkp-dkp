@@ -55,13 +55,22 @@ switch ($method) {
                 b.name AS bracket_name,
                 m.id AS current_match_id,
                 m.status AS match_status,
+                m.team1_score AS active_score1,
+                m.team2_score AS active_score2,
                 CONCAT(t1.player1, ' / ', t1.player2) AS active_team1,
                 CONCAT(t2.player1, ' / ', t2.player2) AS active_team2,
                 p.id AS active_playoff_id,
                 p.round AS active_playoff_round,
                 p.match_number AS active_playoff_num,
+                p.team1_score AS active_playoff_score1,
+                p.team2_score AS active_playoff_score2,
                 CONCAT(pt1.player1, ' / ', pt1.player2) AS active_playoff_team1,
                 CONCAT(pt2.player1, ' / ', pt2.player2) AS active_playoff_team2,
+                opg.id AS active_open_play_id,
+                opg.team1_score AS active_op_score1,
+                opg.team2_score AS active_op_score2,
+                CASE WHEN op2.id IS NOT NULL THEN CONCAT(op1.name, ' / ', op2.name) ELSE op1.name END AS active_op_team1,
+                CASE WHEN op4.id IS NOT NULL THEN CONCAT(op3.name, ' / ', op4.name) ELSE op3.name END AS active_op_team2,
                 (SELECT CONCAT(lt1.player1, ' / ', lt1.player2) FROM matches lm JOIN teams lt1 ON lm.team1_id = lt1.id WHERE lm.user_id = c.user_id AND lm.court_id = c.id AND lm.status = 'completed' ORDER BY lm.played_at DESC, lm.id DESC LIMIT 1) AS last_team1,
                 (SELECT CONCAT(lt2.player1, ' / ', lt2.player2) FROM matches lm JOIN teams lt2 ON lm.team2_id = lt2.id WHERE lm.user_id = c.user_id AND lm.court_id = c.id AND lm.status = 'completed' ORDER BY lm.played_at DESC, lm.id DESC LIMIT 1) AS last_team2,
                 (SELECT team1_score FROM matches lm WHERE lm.user_id = c.user_id AND lm.court_id = c.id AND lm.status = 'completed' ORDER BY lm.played_at DESC, lm.id DESC LIMIT 1) AS last_score1,
@@ -76,6 +85,11 @@ switch ($method) {
             LEFT JOIN playoffs p ON c.current_playoff_id = p.id
             LEFT JOIN teams pt1 ON p.team1_id = pt1.id
             LEFT JOIN teams pt2 ON p.team2_id = pt2.id
+            LEFT JOIN open_play_games opg ON c.current_open_play_id = opg.id AND opg.status = 'in_progress'
+            LEFT JOIN open_play_players op1 ON opg.team1_p1_id = op1.id
+            LEFT JOIN open_play_players op2 ON opg.team1_p2_id = op2.id
+            LEFT JOIN open_play_players op3 ON opg.team2_p1_id = op3.id
+            LEFT JOIN open_play_players op4 ON opg.team2_p2_id = op4.id
             WHERE c.user_id = ?
             ORDER BY c.name
         ");
@@ -102,6 +116,11 @@ switch ($method) {
             if (!$match) { http_response_code(404); echo json_encode(['error' => 'Match not found']); break; }
             if ($match['status'] === 'completed') { http_response_code(400); echo json_encode(['error' => 'This match is already completed']); break; }
 
+            if (!empty($court['is_open_play'])) {
+                http_response_code(400);
+                echo json_encode(['error' => 'This court is reserved for Open Play. Switch its bracket or manage it on the Open Play page.']);
+                break;
+            }
             if (!empty($court['bracket_id']) && $match['bracket_id'] != $court['bracket_id']) {
                 $bNameStmt = $pdo->prepare("SELECT name FROM brackets WHERE id = ?");
                 $bNameStmt->execute([$court['bracket_id']]);
@@ -168,9 +187,11 @@ switch ($method) {
         }
 
         if (empty($data['name'])) { http_response_code(400); echo json_encode(['error' => 'Court name is required']); break; }
-        $bracketId = !empty($data['bracket_id']) ? $data['bracket_id'] : null;
-        $stmt = $pdo->prepare("INSERT INTO courts (user_id, name, bracket_id) VALUES (?, ?, ?)");
-        $stmt->execute([$userId, $data['name'], $bracketId]);
+        $rawBracket = $data['bracket_id'] ?? null;
+        $isOpenPlay = ($rawBracket === 'open_play' || !empty($data['is_open_play'])) ? 1 : 0;
+        $bracketId  = ($isOpenPlay || empty($rawBracket)) ? null : $rawBracket;
+        $stmt = $pdo->prepare("INSERT INTO courts (user_id, name, bracket_id, is_open_play, referee_token) VALUES (?, ?, ?, ?, ?)");
+        $stmt->execute([$userId, $data['name'], $bracketId, $isOpenPlay, bin2hex(random_bytes(16))]);
         echo json_encode(['id' => $pdo->lastInsertId(), 'message' => 'Court added successfully']);
         break;
 
@@ -187,15 +208,19 @@ switch ($method) {
         }
         if (!empty($data['status'])) { $fields[] = "status = ?"; $params[] = $data['status']; }
         if (array_key_exists('bracket_id', $data)) {
-            $newBracket = !empty($data['bracket_id']) ? $data['bracket_id'] : null;
+            $rawBracket = $data['bracket_id'];
+            $isOpenPlay = ($rawBracket === 'open_play') ? 1 : 0;
+            $newBracket = ($isOpenPlay || empty($rawBracket)) ? null : $rawBracket;
             $fields[] = "bracket_id = ?";
             $params[] = $newBracket;
+            $fields[] = "is_open_play = ?";
+            $params[] = $isOpenPlay;
 
             $curStmt = $pdo->prepare("SELECT c.current_match_id, m.bracket_id as match_bracket_id FROM courts c LEFT JOIN matches m ON c.current_match_id = m.id WHERE c.id = ? AND c.user_id = ?");
             $curStmt->execute([$data['id'], $userId]);
             $cRow = $curStmt->fetch(PDO::FETCH_ASSOC);
 
-            if (!empty($cRow['current_match_id']) && $newBracket !== null && $cRow['match_bracket_id'] != $newBracket) {
+            if (!empty($cRow['current_match_id']) && ($isOpenPlay || ($newBracket !== null && $cRow['match_bracket_id'] != $newBracket))) {
                 $pdo->prepare("UPDATE matches SET status = 'pending', court_id = NULL WHERE id = ? AND user_id = ? AND status = 'in_progress'")->execute([$cRow['current_match_id'], $userId]);
                 $fields[] = "current_match_id = NULL";
                 $fields[] = "status = 'available'";

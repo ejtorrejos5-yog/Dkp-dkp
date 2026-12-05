@@ -1,19 +1,47 @@
 <?php
+require_once __DIR__ . '/session.php';
+
+// Support single connection URL (DATABASE_URL or MYSQL_URL) for cloud MySQL (Aiven, TiDB Cloud, Railway, etc.)
+$dbUrl    = getenv('DATABASE_URL') ?: (getenv('MYSQL_URL') ?: '');
 $host     = getenv('DB_HOST')     ?: (getenv('MYSQLHOST')     ?: '127.0.0.1');
 $port     = getenv('DB_PORT')     ?: (getenv('MYSQLPORT')     ?: '3306');
 $dbname   = getenv('DB_NAME')     ?: (getenv('MYSQLDATABASE') ?: 'pickleball_tournament');
 $username = getenv('DB_USER')     ?: (getenv('MYSQLUSER')     ?: 'root');
 $password = getenv('DB_PASS')     !== false ? getenv('DB_PASS') : (getenv('MYSQLPASSWORD') !== false ? getenv('MYSQLPASSWORD') : '');
+$useSsl   = in_array(strtolower((string)(getenv('DB_SSL') ?: '')), ['1', 'true', 'required', 'yes'], true);
+
+if ($dbUrl !== '') {
+    $parsed = parse_url($dbUrl);
+    if (!empty($parsed['host'])) $host     = $parsed['host'];
+    if (!empty($parsed['port'])) $port     = (string)$parsed['port'];
+    if (!empty($parsed['path'])) $dbname   = ltrim($parsed['path'], '/');
+    if (isset($parsed['user']))  $username = rawurldecode($parsed['user']);
+    if (isset($parsed['pass']))  $password = rawurldecode($parsed['pass']);
+    if (!empty($parsed['query']) && stripos($parsed['query'], 'ssl') !== false) {
+        $useSsl = true;
+    }
+}
+
+$pdoOptions = [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+];
+// Enable TLS automatically when requested or connecting to external cloud MySQL hosts
+if ($useSsl || ($host !== '127.0.0.1' && $host !== 'localhost')) {
+    if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+        $pdoOptions[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+    }
+    if (defined('PDO::MYSQL_ATTR_SSL_CA') && getenv('DB_SSL_CA')) {
+        $pdoOptions[PDO::MYSQL_ATTR_SSL_CA] = getenv('DB_SSL_CA');
+    }
+}
 
 try {
     try {
         // Connect directly to target database (works on managed cloud MySQL where CREATE DATABASE may be restricted)
-        $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4", $username, $password);
-        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4", $username, $password, $pdoOptions);
     } catch (PDOException $e) {
         // Fallback for local/fresh servers: create the database if it doesn't exist yet
-        $pdo = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $username, $password);
-        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo = new PDO("mysql:host=$host;port=$port;charset=utf8mb4", $username, $password, $pdoOptions);
         $pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbname` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         $pdo->exec("USE `$dbname`");
     }
@@ -109,10 +137,27 @@ try {
         FOREIGN KEY (`court_id`) REFERENCES `courts`(`id`) ON DELETE SET NULL
     )");
 
-    // Add current_playoff_id to courts if not present
+    // Add current_playoff_id, is_open_play, current_open_play_id to courts if not present
     if (!in_array('current_playoff_id', $cols)) {
         $pdo->exec("ALTER TABLE courts ADD COLUMN `current_playoff_id` INT DEFAULT NULL");
         $pdo->exec("ALTER TABLE courts ADD CONSTRAINT fk_court_playoff FOREIGN KEY (`current_playoff_id`) REFERENCES `playoffs`(`id`) ON DELETE SET NULL");
+    }
+    if (!in_array('is_open_play', $cols)) {
+        $pdo->exec("ALTER TABLE courts ADD COLUMN `is_open_play` TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    if (!in_array('current_open_play_id', $cols)) {
+        $pdo->exec("ALTER TABLE courts ADD COLUMN `current_open_play_id` INT DEFAULT NULL");
+    }
+    if (!in_array('referee_token', $cols)) {
+        $pdo->exec("ALTER TABLE courts ADD COLUMN `referee_token` VARCHAR(64) DEFAULT NULL");
+    }
+    // Ensure every court has a unique referee token for mobile scoring
+    $missingTokens = $pdo->query("SELECT id FROM courts WHERE referee_token IS NULL OR referee_token = ''")->fetchAll(PDO::FETCH_COLUMN);
+    if (!empty($missingTokens)) {
+        $tokStmt = $pdo->prepare("UPDATE courts SET referee_token = ? WHERE id = ?");
+        foreach ($missingTokens as $cid) {
+            $tokStmt->execute([bin2hex(random_bytes(16)), $cid]);
+        }
     }
 
     // Add category column to teams, matches, and playoffs if not present
@@ -166,8 +211,14 @@ try {
         `username` VARCHAR(60) NOT NULL UNIQUE,
         `password_hash` VARCHAR(255) NOT NULL,
         `role` VARCHAR(30) DEFAULT 'organizer',
+        `organizer_id` INT DEFAULT NULL,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
+
+    $userCols = $pdo->query("SHOW COLUMNS FROM `users`")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('organizer_id', $userCols)) {
+        $pdo->exec("ALTER TABLE `users` ADD COLUMN `organizer_id` INT DEFAULT NULL");
+    }
 
     // Seed default admin account (admin / admin123) if not exists
     $adminChk = $pdo->prepare("SELECT id FROM users WHERE username = 'admin' LIMIT 1");
@@ -176,6 +227,15 @@ try {
         $adminHash = password_hash('admin123', PASSWORD_DEFAULT);
         $pdo->prepare("INSERT INTO users (full_name, username, password_hash, role) VALUES ('System Admin', 'admin', ?, 'admin')")
             ->execute([$adminHash]);
+    }
+
+    // Seed default referee account (referee / referee123) if not exists
+    $refChk = $pdo->prepare("SELECT id FROM users WHERE username = 'referee' LIMIT 1");
+    $refChk->execute();
+    if (!$refChk->fetch()) {
+        $refHash = password_hash('referee123', PASSWORD_DEFAULT);
+        $pdo->prepare("INSERT INTO users (full_name, username, password_hash, role) VALUES ('Court Referee', 'referee', ?, 'referee')")
+            ->execute([$refHash]);
     }
 
     // Multi-tenant isolation: add user_id to all data tables if not present
@@ -194,6 +254,57 @@ try {
         `ended_at` TIMESTAMP NULL,
         PRIMARY KEY (`user_id`, `category`)
     )");
+
+    // Open Play players queue table
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `open_play_players` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `user_id` INT NOT NULL DEFAULT 1,
+        `name` VARCHAR(100) NOT NULL,
+        `skill_level` VARCHAR(30) NOT NULL DEFAULT 'open',
+        `status` ENUM('waiting','playing','resting','checked_out') DEFAULT 'waiting',
+        `games_played` INT NOT NULL DEFAULT 0,
+        `wins` INT NOT NULL DEFAULT 0,
+        `queued_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    // Open Play games table
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `open_play_games` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `user_id` INT NOT NULL DEFAULT 1,
+        `court_id` INT DEFAULT NULL,
+        `court_name` VARCHAR(100) NOT NULL,
+        `team1_p1_id` INT NOT NULL,
+        `team1_p2_id` INT DEFAULT NULL,
+        `team2_p1_id` INT NOT NULL,
+        `team2_p2_id` INT DEFAULT NULL,
+        `team1_score` INT DEFAULT NULL,
+        `team2_score` INT DEFAULT NULL,
+        `status` ENUM('in_progress','completed') DEFAULT 'in_progress',
+        `started_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        `ended_at` TIMESTAMP NULL DEFAULT NULL
+    )");
+
+    $opGameCols = $pdo->query("SHOW COLUMNS FROM `open_play_games`")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('court_id', $opGameCols)) {
+        $pdo->exec("ALTER TABLE `open_play_games` ADD COLUMN `court_id` INT DEFAULT NULL AFTER `user_id`");
+    }
+
+    // Persistent 30-day login sessions table
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `user_sessions` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `user_id` INT NOT NULL,
+        `token_hash` VARCHAR(64) NOT NULL UNIQUE,
+        `expires_at` TIMESTAMP NOT NULL,
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX `idx_user_sessions_user` (`user_id`),
+        INDEX `idx_user_sessions_exp` (`expires_at`)
+    )");
+
+    // Auto-restore persistent 30-day login session from cookie if present
+    if (PHP_SAPI !== 'cli') {
+        dkp_restore_session_from_cookie($pdo);
+    }
 
 } catch(PDOException $e) {
     $isApi = (strpos($_SERVER['REQUEST_URI'] ?? '', '/api/') !== false);
@@ -215,6 +326,12 @@ if (!function_exists('requireAuthUserId')) {
             http_response_code(401);
             header('Content-Type: application/json');
             echo json_encode(['error' => 'Unauthorized. Please sign in.']);
+            exit;
+        }
+        if (($_SESSION['role'] ?? '') === 'referee') {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Forbidden. Referee accounts can only access Court & Score.']);
             exit;
         }
         return (int)$_SESSION['user_id'];

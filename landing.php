@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/config/database.php';
+dkp_start_session();
 $isLoggedIn = !empty($_SESSION['user_id']);
 $userName = htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Organizer', ENT_QUOTES, 'UTF-8');
 ?>
@@ -499,6 +500,7 @@ a { color: inherit; text-decoration: none; }
         <a href="#features">Features</a>
         <a href="#how-it-works">How It Works</a>
         <a href="#categories">Categories</a>
+        <a href="open-play.php">Open Play</a>
       </div>
 
       <div class="nav-actions">
@@ -506,8 +508,9 @@ a { color: inherit; text-decoration: none; }
           <i class="fas fa-desktop"></i> Download App
         </a>
         <?php if ($isLoggedIn): ?>
-          <a href="index.php" class="btn btn-brand">
-            <i class="fas fa-table-tennis-paddle-ball"></i> Open Dashboard
+          <?php $dashUrl = (($_SESSION['role'] ?? '') === 'referee') ? 'referee.php' : 'index.php'; ?>
+          <a href="<?= $dashUrl ?>" class="btn btn-brand">
+            <i class="fas fa-table-tennis-paddle-ball"></i> <?= (($_SESSION['role'] ?? '') === 'referee') ? 'Referee Scorer' : 'Open Dashboard' ?>
           </a>
         <?php else: ?>
           <a href="login.php" class="btn btn-ghost">Sign In</a>
