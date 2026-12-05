@@ -1683,7 +1683,9 @@ body::before {
   <button class="mobile-nav-btn active" onclick="switchTab('courts',this)"><i class="fas fa-th-large"></i> Courts</button>
   <button class="mobile-nav-btn" onclick="switchTab('teams',this)"><i class="fas fa-users"></i> Teams</button>
   <button class="mobile-nav-btn" onclick="switchTab('matches',this)"><i class="fas fa-gamepad"></i> Matches</button>
+  <!-- Open Play hidden for now (open-play.php kept intact):
   <a class="mobile-nav-btn" href="open-play.php" style="text-decoration:none;"><i class="fas fa-table-tennis-paddle-ball"></i> Open Play</a>
+  -->
   <button class="mobile-nav-btn" onclick="switchTab('history',this)"><i class="fas fa-history"></i> History</button>
   <button class="mobile-nav-btn" onclick="switchTab('standings',this)"><i class="fas fa-trophy"></i> Standings</button>
   <button class="mobile-nav-btn" onclick="switchTab('playoffs',this)"><i class="fas fa-sitemap"></i> Playoffs</button>
@@ -1708,9 +1710,11 @@ body::before {
     <button class="sidebar-item" id="nav-matches" onclick="switchTab('matches',this)">
       <i class="fas fa-gamepad"></i> Matches
     </button>
+    <!-- Open Play hidden for now (open-play.php kept intact):
     <a class="sidebar-item" id="nav-openplay" href="open-play.php" style="text-decoration:none;">
       <i class="fas fa-table-tennis-paddle-ball"></i> Open Play
     </a>
+    -->
     <div class="sidebar-label">Records</div>
     <button class="sidebar-item" id="nav-history" onclick="switchTab('history',this)">
       <i class="fas fa-clock-rotate-left"></i> Match History

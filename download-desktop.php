@@ -1,14 +1,23 @@
 <?php
 require_once __DIR__ . '/config/zip_helper.php';
 
-// Determine the app URL from the current host/path (works on both Render and localhost)
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
-    ? 'https'
-    : 'http';
-$host = $_SERVER['HTTP_HOST'] ?? 'dkp-tournament-f50c.onrender.com';
-$basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
-$appUrl = $scheme . '://' . $host . $basePath . '/landing.php';
+// Always point the desktop installer to the live cloud URL so it works WITHOUT XAMPP.
+// Only use the current request host if it is already a live public domain (not localhost/127.0.0.1).
+$defaultLiveUrl = getenv('PUBLIC_APP_URL') ?: 'https://dkp-tournament-f50c.onrender.com/landing.php';
+$host = $_SERVER['HTTP_HOST'] ?? '';
+$hostNoPort = strtolower(preg_replace('/:\d+$/', '', $host));
+$isLocalHost = ($hostNoPort === '' || $hostNoPort === 'localhost' || $hostNoPort === '127.0.0.1' || str_starts_with($hostNoPort, '192.168.') || str_starts_with($hostNoPort, '10.'));
+
+if ($isLocalHost) {
+    $appUrl = $defaultLiveUrl;
+} else {
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+        ? 'https'
+        : 'http';
+    $basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    $appUrl = $scheme . '://' . $host . $basePath . '/landing.php';
+}
 
 $installBat = <<<BAT
 @echo off

@@ -500,7 +500,7 @@ a { color: inherit; text-decoration: none; }
         <a href="#features">Features</a>
         <a href="#how-it-works">How It Works</a>
         <a href="#categories">Categories</a>
-        <a href="open-play.php">Open Play</a>
+        <!-- <a href="open-play.php">Open Play</a> -->
       </div>
 
       <div class="nav-actions">
