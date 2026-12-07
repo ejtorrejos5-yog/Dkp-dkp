@@ -1754,18 +1754,20 @@ body::before {
       <div id="courtsStatsRow" class="stats-row" style="grid-template-columns:repeat(3,1fr);"></div>
       <div id="courtsGrid" class="courts-grid"></div>
 
-      <!-- Pending Players / Up Next Waiting Queue -->
-      <div class="mt-4" id="courtsWaitingQueueSection">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <!-- Teams & Players Roster (with live Playing indicator & Proceed to Court) -->
+      <div class="mt-4" id="courtsTeamsSection">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div style="font-size:0.82rem;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--clr-pink-light);display:flex;align-items:center;gap:8px;">
-            <i class="fas fa-hourglass-half"></i>
-            <span>Up Next — Waiting Queue (Longest Wait First)</span>
-            <span id="waitingQueueCount" class="badge badge-in_progress">0</span>
+            <i class="fas fa-users"></i>
+            <span>Teams &amp; Players</span>
+            <span id="courtsTeamsCount" class="badge badge-in_progress">0</span>
+            <span id="courtsPlayingBadge" class="badge badge-available" style="display:none;"><i class="fas fa-circle" style="font-size:0.5rem;margin-right:4px;"></i><span id="courtsPlayingCount">0</span> Playing</span>
           </div>
-          <span style="font-size:0.74rem;color:var(--txt-muted);">Players waiting the longest are automatically prioritized for the next available court</span>
+          <span style="font-size:0.74rem;color:var(--txt-muted);">Click <strong>▶ Court</strong> to send any pair directly to an available court</span>
         </div>
+        <div class="filter-pills" id="courtTeamsFilterPills"></div>
         <div class="card">
-          <div class="card-body" style="padding:0;overflow-x:auto;" id="courtsWaitingQueueContainer"></div>
+          <div class="card-body" style="padding:0;overflow-x:auto;" id="courtsTeamsTableContainer"></div>
         </div>
       </div>
     </div>
@@ -2577,6 +2579,42 @@ body::before {
   </div>
 </div>
 
+<!-- Proceed Team to Court Modal -->
+<div class="modal fade" id="sendTeamToCourtModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(16,185,129,0.2);color:var(--clr-green);"><i class="fas fa-play"></i></span>
+          Proceed to Court
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="stcTeam1Id">
+        <div class="mb-3" style="padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);">
+          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--txt-muted);margin-bottom:4px;">Selected Pair (Team 1)</div>
+          <div id="stcTeam1Label" style="font-weight:800;font-size:0.95rem;color:var(--txt-primary);">—</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Select Opponent (Team 2)</label>
+          <select class="form-select" id="stcOpponentSelect"></select>
+        </div>
+        <div>
+          <label class="form-label">Select Available Court</label>
+          <select class="form-select" id="stcCourtSelect"></select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-green" id="stcSubmitBtn" onclick="submitSendTeamToCourt()">
+          <i class="fas fa-play"></i> Proceed to Court
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Referee Mobile Scorer QR Modal -->
 <div class="modal fade" id="refereeQrModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
@@ -3036,20 +3074,41 @@ window.cachedCourtsList = [];
 
 async function loadCourts(silent = false) {
   if (!silent) loading('courtsGrid');
-  const [courts, allMatches, playoffsData, queueData] = await Promise.all([
+  const [courts, allMatches, playoffsData, activeTeams] = await Promise.all([
     api('api/courts.php'),
     api(`api/matches.php?category=${currentCategory}`),
     api(`api/playoffs.php?category=${currentCategory}`),
-    api(`api/matches.php?action=waiting_queue&category=${currentCategory}`)
+    api(`api/teams.php?category=${currentCategory}&checked_in=1&checked_out=0`)
   ]);
 
   window.cachedCourtsList = courts;
+  allTeams = activeTeams || [];
   allMatches.forEach(m => { window.matchesDataMap[m.id] = m; });
-  renderCourtsWaitingQueue(queueData, courts);
 
   const playoffMatches = playoffsData?.matches || [];
   window.playoffMatchesMap = window.playoffMatchesMap || {};
   playoffMatches.forEach(pm => { window.playoffMatchesMap[pm.id] = pm; });
+
+  // Build map of teamId -> court name for all teams currently PLAYING on a court
+  const courtNameById = {};
+  (courts || []).forEach(ct => { courtNameById[String(ct.id)] = ct.name; });
+  const playingMap = {};
+  (allMatches || []).forEach(m => {
+    if (m.status === 'in_progress') {
+      const cName = m.court_name || courtNameById[String(m.court_id)] || 'Court';
+      playingMap[String(m.team1_id)] = cName;
+      playingMap[String(m.team2_id)] = cName;
+    }
+  });
+  (playoffMatches || []).forEach(pm => {
+    if (pm.status === 'in_progress') {
+      const cName = pm.court_name || courtNameById[String(pm.court_id)] || 'Court';
+      if (pm.team1_id) playingMap[String(pm.team1_id)] = cName;
+      if (pm.team2_id) playingMap[String(pm.team2_id)] = cName;
+    }
+  });
+  window.playingTeamCourtMap = playingMap;
+  renderCourtsTeamsRoster(allTeams, playingMap);
 
   // Pending matches from round robin & ready pending playoff matches (QF / SF / Finals / 3rd Place)
   const pendingMatches = allMatches.filter(m => m.status === 'pending');
@@ -3330,78 +3389,104 @@ async function assignQueueMatchToCourt(courtId, matchId, courtName) {
   loadMatches();
 }
 
-function renderCourtsWaitingQueue(queueData, courts) {
-  const container = document.getElementById('courtsWaitingQueueContainer');
-  const countBadge = document.getElementById('waitingQueueCount');
+let currentCourtTeamsBracket = 'all';
+
+function filterCourtTeamsByBracket(bracketId) {
+  currentCourtTeamsBracket = String(bracketId);
+  renderCourtsTeamsRoster(allTeams || [], window.playingTeamCourtMap || {});
+}
+
+function renderCourtsTeamsRoster(teams, playingMap) {
+  const container = document.getElementById('courtsTeamsTableContainer');
+  const countBadge = document.getElementById('courtsTeamsCount');
+  const playingBadge = document.getElementById('courtsPlayingBadge');
+  const playingCountEl = document.getElementById('courtsPlayingCount');
+  const pillsEl = document.getElementById('courtTeamsFilterPills');
   if (!container) return;
 
-  const queueMatches = queueData?.queue_matches || [];
-  if (countBadge) countBadge.textContent = queueMatches.length;
+  const list = teams || [];
+  const pMap = playingMap || {};
+  const playingCount = list.filter(t => Boolean(pMap[String(t.id)])).length;
 
-  if (queueMatches.length === 0) {
-    container.innerHTML = `<div class="empty-state" style="padding:32px 20px;"><p style="font-size:0.85rem;">No pending matchups waiting right now.</p></div>`;
+  if (countBadge) countBadge.textContent = list.length;
+  if (playingBadge && playingCountEl) {
+    playingBadge.style.display = playingCount > 0 ? 'inline-flex' : 'none';
+    playingCountEl.textContent = playingCount;
+  }
+
+  // Render bracket filter pills with pair counts
+  if (pillsEl) {
+    const brackets = window.cachedBracketsList || [];
+    const counts = {};
+    list.forEach(t => { counts[String(t.bracket_id)] = (counts[String(t.bracket_id)] || 0) + 1; });
+    const fmt = (n) => `${n} ${n === 1 ? 'pair' : 'pairs'}`;
+    const isAll = currentCourtTeamsBracket === 'all';
+    pillsEl.innerHTML =
+      `<div class="filter-pill ${isAll ? 'pill-active-all' : ''}" onclick="filterCourtTeamsByBracket('all')">All Teams <span class="badge ${list.length > 0 ? 'badge-in_progress' : 'badge-pending'}" style="margin-left:4px;font-size:0.7rem;">${fmt(list.length)}</span></div>` +
+      brackets.map(b => {
+        const cnt = counts[String(b.id)] || 0;
+        const isAct = String(currentCourtTeamsBracket) === String(b.id);
+        const activeKey = ['A', 'B', 'C', 'D'].includes(b.name) ? b.name : 'custom';
+        return `<div class="filter-pill ${isAct ? 'pill-active-' + activeKey : ''}" onclick="filterCourtTeamsByBracket('${b.id}')"><span class="b-avatar ba-${b.name}" style="width:18px;height:18px;font-size:0.65rem;">${b.name}</span>Bracket ${b.name} <span class="badge ${cnt > 0 ? 'badge-in_progress' : 'badge-pending'}" style="margin-left:4px;font-size:0.7rem;">${fmt(cnt)}</span></div>`;
+      }).join('');
+  }
+
+  const filtered = currentCourtTeamsBracket === 'all'
+    ? list
+    : list.filter(t => String(t.bracket_id) === String(currentCourtTeamsBracket));
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state" style="padding:28px 20px;"><p style="font-size:0.85rem;">No checked-in teams in this bracket yet.</p></div>`;
     return;
   }
 
-  const availableCourts = (courts || []).filter(c => c.status === 'available' && !c.current_match_id && !c.active_playoff_id);
-
-  container.innerHTML = `
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th style="width:95px;">Priority</th>
-          <th style="width:70px;">Bracket</th>
-          <th>Pending Matchup</th>
-          <th style="text-align:center;width:140px;">Waiting Time</th>
-          <th class="text-right">Send to Available Court</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${queueMatches.map((m, idx) => {
-          const isNext = idx === 0;
-          const waitColor = m.max_wait >= 15 ? 'var(--clr-red)' : (m.max_wait >= 5 ? 'var(--clr-amber)' : 'var(--clr-green)');
-          const eligibleCourts = availableCourts.filter(ct => !ct.bracket_id || ct.bracket_id == m.bracket_id);
-
-          return `
-            <tr class="${isNext ? 'row-winner' : ''}">
-              <td>
-                ${isNext
-                  ? `<span class="badge" style="background:var(--grad-brand);color:white;font-size:0.7rem;"><i class="fas fa-bolt me-1"></i>UP NEXT</span>`
-                  : `<span class="badge badge-pending">#${idx + 1}</span>`}
-              </td>
-              <td><span class="b-avatar ba-${m.bracket_name}" style="width:26px;height:26px;font-size:0.78rem;">${m.bracket_name}</span></td>
-              <td>
-                <div style="font-weight:700;font-size:0.88rem;">
-                  ${m.team1_name} <span class="text-muted" style="font-weight:400;margin:0 4px;">vs</span> ${m.team2_name}
-                </div>
-                <div style="font-size:0.72rem;color:var(--txt-muted);margin-top:2px;">
-                  ${m.team1_name}: ${m.team1_wait} min • ${m.team2_name}: ${m.team2_wait} min
-                </div>
-              </td>
-              <td style="text-align:center;">
-                <span class="badge" style="background:rgba(255,255,255,0.06);border:1px solid ${waitColor};color:${waitColor};font-size:0.78rem;padding:5px 10px;">
-                  <i class="far fa-clock me-1"></i>${m.max_wait} min${m.max_wait === 1 ? '' : 's'}
-                </span>
-              </td>
-              <td class="text-right">
-                ${eligibleCourts.length > 0 ? `
-                  <div style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-                    ${eligibleCourts.map(ct => `
-                      <button class="btn btn-xs ${isNext ? 'btn-brand' : 'btn-ghost'}"
-                        onclick="assignQueueMatchToCourt(${ct.id}, ${m.id}, '${esc(ct.name)}')"
-                        title="Send to ${ct.name}">
-                        <i class="fas fa-play"></i> ${ct.name}
-                      </button>
-                    `).join('')}
-                  </div>
-                ` : `<span style="font-size:0.75rem;color:var(--txt-muted);">No open court</span>`}
-              </td>
-            </tr>
-          `;
-        }).join('')}
-      </tbody>
-    </table>
-  `;
+  container.innerHTML = `<table class="data-table">
+    <thead><tr>
+      <th>Bracket</th>
+      <th>Pair</th>
+      <th>Player 1</th>
+      <th>Player 2</th>
+      <th style="text-align:center;">Games</th>
+      <th style="text-align:center;">Status</th>
+      <th class="text-right">Actions</th>
+    </tr></thead>
+    <tbody>
+    ${filtered.map(t => {
+      const played = parseInt(t.games_played || 0);
+      const limit  = parseInt(t.game_limit ?? 10);
+      const isUnlimited = limit === 0;
+      const atLimit = !isUnlimited && played >= limit;
+      const activeCourt = pMap[String(t.id)] || null;
+      return `<tr style="${activeCourt ? 'background:rgba(16,185,129,0.07);' : ''}">
+        <td><span class="b-avatar ba-${t.bracket_name}">${t.bracket_name}</span></td>
+        <td style="font-weight:600;">
+          ${t.player1} <span style="color:var(--txt-muted);">/</span> ${t.player2}
+        </td>
+        <td>${t.player1}</td>
+        <td>${t.player2}</td>
+        <td style="text-align:center;">
+          <span class="badge ${atLimit ? 'badge-limit' : 'badge-in_progress'}">
+            ${played} / ${isUnlimited ? '∞' : limit}${atLimit ? ' (MAX)' : ''}
+          </span>
+        </td>
+        <td style="text-align:center;white-space:nowrap;">
+          ${activeCourt
+            ? `<span class="badge badge-available" style="display:inline-flex;align-items:center;gap:5px;"><span class="live-dot" style="width:6px;height:6px;"></span> Playing • Court ${activeCourt}</span>`
+            : `<span class="badge badge-pending">Waiting</span>`}
+        </td>
+        <td class="text-right" style="white-space:nowrap;">
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            ${activeCourt
+              ? `<span class="badge badge-available" style="font-size:0.72rem;padding:5px 10px;"><i class="fas fa-table-tennis-paddle-ball me-1"></i> Playing</span>`
+              : `<button class="btn btn-green btn-xs" onclick="openSendToCourtModal(${t.id})" title="Proceed this pair to a court"><i class="fas fa-play"></i> Court</button>`}
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm btn-icon" onclick="deleteTeam(${t.id})" title="Check out team"><i class="fas fa-trash"></i></button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('')}
+    </tbody>
+  </table>`;
 }
 
 // Live auto-sync Courts & Waiting Queue so mobile referee score submissions update immediately
@@ -3815,10 +3900,14 @@ function renderTeams(teams) {
       const limit  = parseInt(t.game_limit ?? 10);
       const isUnlimited = limit === 0;
       const atLimit = !isUnlimited && played >= limit;
+      const activeCourt = (window.playingTeamCourtMap || {})[String(t.id)] || null;
       return `
-      <tr>
+      <tr style="${activeCourt ? 'background:rgba(16,185,129,0.07);' : ''}">
         <td><span class="b-avatar ba-${t.bracket_name}">${t.bracket_name}</span></td>
-        <td style="font-weight:600;">${t.player1} <span style="color:var(--txt-muted);">/</span> ${t.player2}</td>
+        <td style="font-weight:600;">
+          ${t.player1} <span style="color:var(--txt-muted);">/</span> ${t.player2}
+          ${activeCourt ? `<span class="badge badge-available ms-2" style="font-size:0.68rem;"><i class="fas fa-circle" style="font-size:0.45rem;margin-right:4px;"></i>Playing • Court ${activeCourt}</span>` : ''}
+        </td>
         <td>${t.player1}</td>
         <td>${t.player2}</td>
         <td style="text-align:center;">
@@ -3826,8 +3915,11 @@ function renderTeams(teams) {
             ${played} / ${isUnlimited ? '∞' : limit}${atLimit ? ' (MAX)' : ''}
           </span>
         </td>
-        <td class="text-right">
+        <td class="text-right" style="white-space:nowrap;">
           <div style="display:inline-flex;align-items:center;gap:6px;">
+            ${activeCourt
+              ? `<span class="badge badge-available" style="font-size:0.72rem;padding:5px 10px;"><i class="fas fa-table-tennis-paddle-ball me-1"></i> Playing</span>`
+              : `<button class="btn btn-green btn-xs" onclick="openSendToCourtModal(${t.id})" title="Proceed this pair to a court"><i class="fas fa-play"></i> Court</button>`}
             <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
             <button class="btn btn-danger btn-sm btn-icon" onclick="deleteTeam(${t.id})" title="Check out team"><i class="fas fa-trash"></i></button>
           </div>
@@ -3935,6 +4027,92 @@ function openEditTeamModal(id) {
   document.getElementById('editTeamPreview').textContent = `${team.player1 || '—'} / ${team.player2 || '—'}`;
   openModal('editTeamModal');
   setTimeout(() => document.getElementById('editPlayer1').focus(), 150);
+}
+
+async function openSendToCourtModal(teamId) {
+  const team = allTeams.find(t => t.id == teamId);
+  if (!team) return;
+
+  const [courts, matches] = await Promise.all([
+    api('api/courts.php'),
+    api(`api/matches.php?bracket_id=${team.bracket_id}&category=${currentCategory}`)
+  ]);
+
+  document.getElementById('stcTeam1Id').value = team.id;
+  document.getElementById('stcTeam1Label').innerHTML = `<span class="b-avatar ba-${team.bracket_name}" style="width:22px;height:22px;font-size:0.7rem;display:inline-flex;margin-right:8px;">${team.bracket_name}</span>${team.player1} / ${team.player2}`;
+
+  // Track teams currently playing & pending opponents for this team
+  const busyTeamIds = new Set();
+  const pendingOppIds = new Set();
+  (matches || []).forEach(m => {
+    if (m.status === 'in_progress') {
+      busyTeamIds.add(String(m.team1_id));
+      busyTeamIds.add(String(m.team2_id));
+    } else if (m.status === 'pending') {
+      if (String(m.team1_id) === String(team.id)) pendingOppIds.add(String(m.team2_id));
+      if (String(m.team2_id) === String(team.id)) pendingOppIds.add(String(m.team1_id));
+    }
+  });
+
+  if (busyTeamIds.has(String(team.id))) {
+    toast('This pair is already playing on a court right now!', 'error');
+    return;
+  }
+
+  const opponents = allTeams
+    .filter(t => String(t.bracket_id) === String(team.bracket_id) && String(t.id) !== String(team.id) && !busyTeamIds.has(String(t.id)))
+    .sort((a, b) => (pendingOppIds.has(String(b.id)) ? 1 : 0) - (pendingOppIds.has(String(a.id)) ? 1 : 0) || (parseInt(a.games_played || 0) - parseInt(b.games_played || 0)));
+
+  const oppSel = document.getElementById('stcOpponentSelect');
+  if (opponents.length === 0) {
+    oppSel.innerHTML = `<option value="">No available opponents in Bracket ${team.bracket_name}</option>`;
+  } else {
+    oppSel.innerHTML = opponents.map(o => {
+      const hasPending = pendingOppIds.has(String(o.id)) ? ' ★ Pending Match' : '';
+      return `<option value="${o.id}">${o.player1} / ${o.player2} (${o.games_played || 0}g)${hasPending}</option>`;
+    }).join('');
+  }
+
+  const eligibleCourts = (courts || []).filter(c =>
+    c.status === 'available' &&
+    !c.current_match_id &&
+    !c.active_playoff_id &&
+    !c.active_open_play_id &&
+    Number(c.is_open_play) !== 1 &&
+    (!c.bracket_id || String(c.bracket_id) === String(team.bracket_id))
+  );
+
+  const courtSel = document.getElementById('stcCourtSelect');
+  if (eligibleCourts.length === 0) {
+    courtSel.innerHTML = `<option value="">No available court for Bracket ${team.bracket_name}</option>`;
+  } else {
+    courtSel.innerHTML = eligibleCourts.map(c => {
+      const tag = c.bracket_name ? `Bracket ${c.bracket_name}` : 'Unrestricted';
+      return `<option value="${c.id}">Court ${c.name} (${tag})</option>`;
+    }).join('');
+  }
+
+  document.getElementById('stcSubmitBtn').disabled = (opponents.length === 0 || eligibleCourts.length === 0);
+  openModal('sendTeamToCourtModal');
+}
+
+async function submitSendTeamToCourt() {
+  const team1_id = document.getElementById('stcTeam1Id').value;
+  const team2_id = document.getElementById('stcOpponentSelect').value;
+  const court_id = document.getElementById('stcCourtSelect').value;
+  if (!team1_id || !team2_id || !court_id) {
+    toast('Please select an opponent and an available court.', 'error');
+    return;
+  }
+  const res = await api('api/courts.php?action=quick_start_match', 'POST', {
+    court_id, team1_id, team2_id, category: currentCategory
+  });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('sendTeamToCourtModal');
+  toast(res.message || 'Match started on court!', 'success');
+  switchTab('courts', document.getElementById('nav-courts'));
+  loadTeams();
+  loadMatches();
 }
 
 async function saveTeamEdit() {
