@@ -76,7 +76,7 @@ switch ($method) {
                 LEFT JOIN teams tw ON p.winner_team_id = tw.id
                 LEFT JOIN courts c ON p.court_id = c.id
                 WHERE p.user_id = ? AND p.category = ?
-                ORDER BY FIELD(p.round, 'quarterfinals', 'semifinals', 'finals', 'third_place'), p.match_number ASC
+                ORDER BY FIELD(p.round, 'round_of_16', 'quarterfinals', 'semifinals', 'finals', 'third_place'), p.match_number ASC
             ");
             $pStmt->execute([$userId, $category]);
             $playoffs = $pStmt->fetchAll(PDO::FETCH_ASSOC);

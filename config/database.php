@@ -115,10 +115,10 @@ try {
         $pdo->exec("ALTER TABLE courts ADD CONSTRAINT fk_court_match FOREIGN KEY (`current_match_id`) REFERENCES `matches`(`id`) ON DELETE SET NULL");
     }
 
-    // Playoffs table (Quarterfinals, Semifinals, Finals, 3rd Place)
+    // Playoffs table (Round of 16, Quarterfinals, Semifinals, Finals, 3rd Place)
     $pdo->exec("CREATE TABLE IF NOT EXISTS `playoffs` (
         `id` INT AUTO_INCREMENT PRIMARY KEY,
-        `round` ENUM('quarterfinals','semifinals','finals','third_place') NOT NULL,
+        `round` ENUM('round_of_16','quarterfinals','semifinals','finals','third_place') NOT NULL,
         `match_number` INT NOT NULL,
         `team1_id` INT DEFAULT NULL,
         `team2_id` INT DEFAULT NULL,
@@ -137,6 +137,12 @@ try {
         FOREIGN KEY (`court_id`) REFERENCES `courts`(`id`) ON DELETE SET NULL
     )");
 
+    // Ensure playoffs.round ENUM includes 'round_of_16' on existing databases
+    $roundColInfo = $pdo->query("SHOW COLUMNS FROM `playoffs` LIKE 'round'")->fetch(PDO::FETCH_ASSOC);
+    if ($roundColInfo && stripos($roundColInfo['Type'] ?? '', 'round_of_16') === false) {
+        $pdo->exec("ALTER TABLE `playoffs` MODIFY COLUMN `round` ENUM('round_of_16','quarterfinals','semifinals','finals','third_place') NOT NULL");
+    }
+
     // Add current_playoff_id, is_open_play, current_open_play_id to courts if not present
     if (!in_array('current_playoff_id', $cols)) {
         $pdo->exec("ALTER TABLE courts ADD COLUMN `current_playoff_id` INT DEFAULT NULL");
@@ -147,6 +153,9 @@ try {
     }
     if (!in_array('current_open_play_id', $cols)) {
         $pdo->exec("ALTER TABLE courts ADD COLUMN `current_open_play_id` INT DEFAULT NULL");
+    }
+    if (!in_array('prepared_match_id', $cols)) {
+        $pdo->exec("ALTER TABLE courts ADD COLUMN `prepared_match_id` INT DEFAULT NULL");
     }
     if (!in_array('referee_token', $cols)) {
         $pdo->exec("ALTER TABLE courts ADD COLUMN `referee_token` VARCHAR(64) DEFAULT NULL");

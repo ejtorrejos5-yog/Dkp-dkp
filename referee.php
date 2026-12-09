@@ -460,7 +460,7 @@ function render() {
           Court ${escHtml(state.court.name)} — ${isMaint ? 'Under Maintenance' : 'Scoring Locked'}
         </div>
         <p style="color:var(--txt-muted);font-size:0.86rem;margin:0 auto;max-width:360px;line-height:1.5;">
-          Hindi pa naka-play ang court na ito. Gagana lang ang mobile referee scorer kapag na-assign at na-<strong>Play</strong> na ang players sa <strong>Court ${escHtml(state.court.name)}</strong>.
+          This court is not currently playing. The mobile referee scorer will unlock automatically once players are assigned and started on <strong>Court ${escHtml(state.court.name)}</strong>.
         </p>
         <div style="margin-top:16px;font-size:0.74rem;color:var(--clr-green);font-weight:700;">
           <i class="fas fa-circle-notch fa-spin me-1"></i> Auto-checking every 4 seconds...

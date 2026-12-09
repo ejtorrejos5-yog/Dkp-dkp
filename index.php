@@ -945,6 +945,85 @@ body::before {
 .form-control::placeholder { color: var(--txt-muted) !important; }
 .form-select option { background: var(--bg-elevated); color: var(--txt-primary); }
 
+/* Clean flex search bar (no icon overlap) */
+.dkp-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 225px;
+  flex: 0 1 280px;
+  height: 36px;
+  padding: 0 11px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  transition: var(--transition);
+}
+.dkp-search-bar:focus-within {
+  border-color: var(--clr-brand);
+  box-shadow: 0 0 0 3px rgba(236,0,140,0.18);
+}
+.dkp-search-bar .dkp-search-icon {
+  color: var(--txt-muted);
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+.dkp-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  background: transparent !important;
+  color: var(--txt-primary) !important;
+  font-family: inherit;
+  font-size: 0.82rem !important;
+  padding: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.dkp-search-bar input::placeholder { color: var(--txt-muted); }
+.dkp-search-clear {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.08);
+  border: none;
+  color: var(--txt-muted);
+  cursor: pointer;
+  font-size: 0.68rem;
+  flex-shrink: 0;
+  padding: 0;
+}
+.dkp-search-clear:hover { background: rgba(236,0,140,0.25); color: #fff; }
+.dkp-search-bar input:not(:placeholder-shown) + .dkp-search-clear { display: inline-flex; }
+
+/* Generate Round Robin bracket picker buttons */
+.bracket-pick-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  transition: var(--transition);
+  font-weight: 700;
+  color: var(--txt-secondary);
+}
+.bracket-pick-btn:hover {
+  border-color: var(--border-medium);
+  color: var(--txt-primary);
+}
+.bracket-pick-btn.selected {
+  background: linear-gradient(135deg, rgba(37,99,235,0.22), rgba(236,0,140,0.22));
+  border-color: var(--clr-brand-light);
+  color: var(--txt-primary);
+  box-shadow: 0 0 18px rgba(236,0,140,0.18);
+}
+
 /* Score input special style */
 .score-input-wrap {
   display: flex;
@@ -1765,7 +1844,14 @@ body::before {
           </div>
           <span style="font-size:0.74rem;color:var(--txt-muted);">Click <strong>▶ Court</strong> to send any pair directly to an available court</span>
         </div>
-        <div class="filter-pills" id="courtTeamsFilterPills"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <div class="filter-pills" id="courtTeamsFilterPills" style="margin-bottom:0;"></div>
+          <div class="dkp-search-bar">
+            <i class="fas fa-search dkp-search-icon"></i>
+            <input type="text" id="courtTeamsSearchInput" placeholder="Search player or bracket..." oninput="renderCourtsTeamsRoster(allTeams || [], window.playingTeamCourtMap || {})" autocomplete="off">
+            <button type="button" class="dkp-search-clear" onclick="document.getElementById('courtTeamsSearchInput').value=''; renderCourtsTeamsRoster(allTeams || [], window.playingTeamCourtMap || {});" title="Clear search"><i class="fas fa-times"></i></button>
+          </div>
+        </div>
         <div class="card">
           <div class="card-body" style="padding:0;overflow-x:auto;" id="courtsTeamsTableContainer"></div>
         </div>
@@ -1807,7 +1893,11 @@ body::before {
             <span id="checkInCountBadge" class="badge badge-pending">0</span>
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span style="font-size:0.75rem;color:var(--txt-muted);">Newly added pairs wait here until checked in to their bracket</span>
+            <div class="dkp-search-bar">
+              <i class="fas fa-search dkp-search-icon"></i>
+              <input type="text" id="checkInSearchInput" placeholder="Search check-in player..." oninput="renderCheckInTeams(pendingCheckInTeams)" autocomplete="off">
+              <button type="button" class="dkp-search-clear" onclick="document.getElementById('checkInSearchInput').value=''; renderCheckInTeams(pendingCheckInTeams);" title="Clear search"><i class="fas fa-times"></i></button>
+            </div>
             <button class="btn btn-green btn-xs" id="checkInAllBtn" onclick="checkInAllTeams()" style="display:none;">
               <i class="fas fa-check-double"></i> Check In All
             </button>
@@ -1825,12 +1915,19 @@ body::before {
         </div>
         <span style="font-size:0.75rem;color:var(--txt-muted);">Checked-in pairs ready for round-robin matches</span>
       </div>
-      <div class="filter-pills" id="teamFilterPills">
-        <div class="filter-pill pill-active-all" onclick="filterTeamsByBracket('all',this)">All Teams</div>
-        <div class="filter-pill" data-pkey="A" onclick="filterTeamsByBracket(1,this)"><span class="b-avatar ba-A" style="width:18px;height:18px;font-size:0.65rem;">A</span>Bracket A</div>
-        <div class="filter-pill" data-pkey="B" onclick="filterTeamsByBracket(2,this)"><span class="b-avatar ba-B" style="width:18px;height:18px;font-size:0.65rem;">B</span>Bracket B</div>
-        <div class="filter-pill" data-pkey="C" onclick="filterTeamsByBracket(3,this)"><span class="b-avatar ba-C" style="width:18px;height:18px;font-size:0.65rem;">C</span>Bracket C</div>
-        <div class="filter-pill" data-pkey="D" onclick="filterTeamsByBracket(4,this)"><span class="b-avatar ba-D" style="width:18px;height:18px;font-size:0.65rem;">D</span>Bracket D</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div class="filter-pills" id="teamFilterPills" style="margin-bottom:0;">
+          <div class="filter-pill pill-active-all" onclick="filterTeamsByBracket('all',this)">All Teams</div>
+          <div class="filter-pill" data-pkey="A" onclick="filterTeamsByBracket(1,this)"><span class="b-avatar ba-A" style="width:18px;height:18px;font-size:0.65rem;">A</span>Bracket A</div>
+          <div class="filter-pill" data-pkey="B" onclick="filterTeamsByBracket(2,this)"><span class="b-avatar ba-B" style="width:18px;height:18px;font-size:0.65rem;">B</span>Bracket B</div>
+          <div class="filter-pill" data-pkey="C" onclick="filterTeamsByBracket(3,this)"><span class="b-avatar ba-C" style="width:18px;height:18px;font-size:0.65rem;">C</span>Bracket C</div>
+          <div class="filter-pill" data-pkey="D" onclick="filterTeamsByBracket(4,this)"><span class="b-avatar ba-D" style="width:18px;height:18px;font-size:0.65rem;">D</span>Bracket D</div>
+        </div>
+        <div class="dkp-search-bar">
+          <i class="fas fa-search dkp-search-icon"></i>
+          <input type="text" id="activeTeamsSearchInput" placeholder="Search active player..." oninput="applyActiveTeamsFilter()" autocomplete="off">
+          <button type="button" class="dkp-search-clear" onclick="document.getElementById('activeTeamsSearchInput').value=''; applyActiveTeamsFilter();" title="Clear search"><i class="fas fa-times"></i></button>
+        </div>
       </div>
       <div class="card"><div class="card-body" style="padding:0;" id="teamsTableContainer"></div></div>
 
@@ -2298,6 +2395,9 @@ body::before {
         <div>
           <label class="form-label">Select Bracket</label>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" id="bracketPickerGrid">
+            <div class="bracket-pick-btn ba-pick selected" data-val="all" onclick="selectBracketPick(this)" style="grid-column:1 / -1;">
+              <span class="b-avatar" style="background:var(--grad-brand);color:#fff;"><i class="fas fa-layer-group" style="font-size:0.75rem;"></i></span> All Brackets
+            </div>
             <div class="bracket-pick-btn ba-pick" data-val="1" onclick="selectBracketPick(this)">
               <span class="b-avatar ba-A">A</span> Bracket A
             </div>
@@ -2311,7 +2411,7 @@ body::before {
               <span class="b-avatar ba-D">D</span> Bracket D
             </div>
           </div>
-          <input type="hidden" id="generateBracket" value="1">
+          <input type="hidden" id="generateBracket" value="all">
         </div>
       </div>
       <div class="modal-footer">
@@ -2579,6 +2679,40 @@ body::before {
   </div>
 </div>
 
+<!-- Transfer Pair to Another Bracket Modal -->
+<div class="modal fade" id="transferBracketModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <span class="modal-icon" style="background:rgba(99,102,241,0.2);color:var(--clr-brand-light);"><i class="fas fa-right-left"></i></span>
+          Transfer Pair to Bracket
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="transferTeamId">
+        <input type="hidden" id="transferTargetBracketId">
+        <div class="mb-3" style="padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);">
+          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--txt-muted);margin-bottom:4px;">Selected Pair</div>
+          <div id="transferTeamLabel" style="font-weight:800;font-size:0.95rem;color:var(--txt-primary);">—</div>
+        </div>
+        <label class="form-label">Select Destination Bracket</label>
+        <div id="transferBracketGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"></div>
+        <div style="font-size:0.75rem;color:var(--txt-muted);">
+          <i class="fas fa-circle-info me-1"></i> Unplayed pending matches from their previous bracket will be removed automatically.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" id="transferSubmitBtn" onclick="submitTransferBracket()">
+          <i class="fas fa-right-left"></i> Transfer Bracket
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Proceed Team to Court Modal -->
 <div class="modal fade" id="sendTeamToCourtModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
@@ -2596,17 +2730,25 @@ body::before {
           <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--txt-muted);margin-bottom:4px;">Selected Pair (Team 1)</div>
           <div id="stcTeam1Label" style="font-weight:800;font-size:0.95rem;color:var(--txt-primary);">—</div>
         </div>
+        <div class="mb-3" id="stcMatchupTrackerWrap" style="background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:10px 12px;">
+          <div id="stcMatchupCounts" style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.7px;color:var(--txt-muted);margin-bottom:8px;"></div>
+          <div id="stcMatchupList" style="max-height:155px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;"></div>
+        </div>
         <div class="mb-3">
           <label class="form-label">Select Opponent (Team 2)</label>
-          <select class="form-select" id="stcOpponentSelect"></select>
+          <select class="form-select" id="stcOpponentSelect" onchange="syncSendToCourtButtons()"></select>
         </div>
         <div>
-          <label class="form-label">Select Available Court</label>
-          <select class="form-select" id="stcCourtSelect"></select>
+          <label class="form-label">Select Court</label>
+          <select class="form-select" id="stcCourtSelect" onchange="syncSendToCourtButtons()"></select>
+          <div id="stcActionHint" style="font-size:0.74rem;color:var(--txt-muted);margin-top:7px;"></div>
         </div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer" style="flex-wrap:wrap;gap:8px;">
         <button class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-brand" id="stcPrepareBtn" onclick="submitPrepareTeamOnCourt()" title="Queue this matchup On-Deck so you can click Play as soon as the court finishes">
+          <i class="fas fa-clipboard-list"></i> Prepare
+        </button>
         <button class="btn btn-green" id="stcSubmitBtn" onclick="submitSendTeamToCourt()">
           <i class="fas fa-play"></i> Proceed to Court
         </button>
@@ -2946,7 +3088,7 @@ async function openFinalSummaryModal() {
               const w1 = +m.team1_score > +m.team2_score;
               const w2 = +m.team2_score > +m.team1_score;
               return `<tr>
-                <td><span class="badge" style="background:var(--grad-brand-soft);color:var(--clr-pink-light);">${m.round.replace('_',' ').toUpperCase()} #${m.match_number}</span></td>
+                <td><span class="badge" style="background:var(--grad-brand-soft);color:var(--clr-pink-light);">${m.round.replace(/_/g,' ').toUpperCase()} #${m.match_number}</span></td>
                 <td style="font-weight:${w1?'700':'500'};color:${w1?'var(--clr-green)':'inherit'};">${w1?'<i class="fas fa-crown text-amber me-1"></i>':''}${m.team1_name}</td>
                 <td style="text-align:center;font-weight:800;">${m.team1_score} - ${m.team2_score}</td>
                 <td style="font-weight:${w2?'700':'500'};color:${w2?'var(--clr-green)':'inherit'};">${w2?'<i class="fas fa-crown text-amber me-1"></i>':''}${m.team2_name}</td>
@@ -3044,27 +3186,12 @@ function switchTab(name, triggerEl) {
 /* ═══════════════════════════════════════════
    BRACKET PICKER (generate modal)
 ═══════════════════════════════════════════ */
-document.querySelectorAll('.ba-pick').forEach(el => {
-  el.style.cssText = 'display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-subtle);background:var(--bg-elevated);cursor:pointer;transition:var(--transition);font-weight:600;color:var(--txt-secondary);';
-  el.addEventListener('mouseenter', () => { if (!el.dataset.selected) el.style.borderColor = 'var(--border-medium)'; });
-  el.addEventListener('mouseleave', () => { if (!el.dataset.selected) el.style.borderColor = 'var(--border-subtle)'; });
-});
-
 function selectBracketPick(el) {
-  document.querySelectorAll('.ba-pick').forEach(b => {
-    delete b.dataset.selected;
-    b.style.background = 'var(--bg-elevated)';
-    b.style.borderColor = 'var(--border-subtle)';
-    b.style.color = 'var(--txt-secondary)';
-  });
-  el.dataset.selected = '1';
-  el.style.background = 'rgba(99,102,241,0.15)';
-  el.style.borderColor = 'rgba(99,102,241,0.4)';
-  el.style.color = 'var(--clr-brand-light)';
+  if (!el) return;
+  document.querySelectorAll('#bracketPickerGrid .bracket-pick-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
   document.getElementById('generateBracket').value = el.dataset.val;
 }
-// Select first by default
-selectBracketPick(document.querySelector('.ba-pick'));
 
 /* ═══════════════════════════════════════════
    COURTS
@@ -3107,7 +3234,15 @@ async function loadCourts(silent = false) {
       if (pm.team2_id) playingMap[String(pm.team2_id)] = cName;
     }
   });
+  const preparedMap = {};
+  (courts || []).forEach(ct => {
+    if (ct.active_prepared_match_id) {
+      if (ct.prepared_team1_id) preparedMap[String(ct.prepared_team1_id)] = ct.name;
+      if (ct.prepared_team2_id) preparedMap[String(ct.prepared_team2_id)] = ct.name;
+    }
+  });
   window.playingTeamCourtMap = playingMap;
+  window.preparedTeamCourtMap = preparedMap;
   renderCourtsTeamsRoster(allTeams, playingMap);
 
   // Pending matches from round robin & ready pending playoff matches (QF / SF / Finals / 3rd Place)
@@ -3215,7 +3350,7 @@ async function loadCourts(silent = false) {
           <div class="court-live-header">
             <span class="live-dot"></span>
             <span>Playing Now</span>
-            <span class="badge" style="margin-left:auto;font-size:0.7rem;background:var(--grad-brand);color:white;">${(c.active_playoff_round || '').replace('_',' ').toUpperCase()} #${c.active_playoff_num}</span>
+            <span class="badge" style="margin-left:auto;font-size:0.7rem;background:var(--grad-brand);color:white;">${(c.active_playoff_round || '').replace(/_/g,' ').toUpperCase()} #${c.active_playoff_num}</span>
           </div>
           <div class="court-vs-display">
             <div class="court-vs-team text-brand" style="text-align:right;">
@@ -3275,10 +3410,38 @@ async function loadCourts(silent = false) {
               <i class="fas fa-times"></i>
             </button>
           </div>
+          ${c.active_prepared_match_id && c.prepared_team1 ? `
+            <div style="margin-top:12px;padding:9px 11px;border-radius:var(--radius-sm);background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div style="min-width:0;">
+                <div style="font-size:0.65rem;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:var(--clr-amber);"><i class="fas fa-clipboard-list me-1"></i>Prepared Next (On-Deck)</div>
+                <div style="font-size:0.78rem;font-weight:700;color:var(--txt-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.prepared_team1} <span style="color:var(--txt-muted);">vs</span> ${c.prepared_team2}</div>
+              </div>
+              <button type="button" class="btn btn-xs btn-ghost btn-icon" onclick="cancelPreparedMatch(${c.id})" title="Clear prepared match"><i class="fas fa-times"></i></button>
+            </div>
+          ` : ''}
         </div>
       ` : `
         <!-- ASSIGN & PLAY MATCH SECTION -->
         <div style="padding:14px 18px;background:var(--bg-surface);border-top:1px solid var(--border-subtle);flex:1;">
+          ${c.active_prepared_match_id && c.prepared_team1 && Number(c.is_open_play) !== 1 ? `
+            <div style="margin-bottom:12px;padding:12px;border-radius:var(--radius-md);background:linear-gradient(135deg, rgba(16,185,129,0.14), rgba(37,99,235,0.14));border:1.5px solid rgba(16,185,129,0.45);box-shadow:0 0 18px rgba(16,185,129,0.12);">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                <span style="font-size:0.7rem;font-weight:800;letter-spacing:0.9px;text-transform:uppercase;color:var(--clr-green);"><i class="fas fa-clipboard-check me-1"></i>Prepared Match Ready</span>
+                ${c.prepared_bracket_name ? `<span class="badge ba-${c.prepared_bracket_name}" style="font-size:0.66rem;">Bracket ${c.prepared_bracket_name}</span>` : ''}
+              </div>
+              <div style="font-size:0.86rem;font-weight:800;color:var(--txt-primary);text-align:center;padding:6px 4px;margin-bottom:10px;">
+                ${c.prepared_team1} <span style="color:var(--clr-pink-light);margin:0 6px;">VS</span> ${c.prepared_team2}
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-green btn-sm" style="flex:1;justify-content:center;" onclick="playPreparedMatch(${c.id})">
+                  <i class="fas fa-play"></i> Play Prepared Match
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="cancelPreparedMatch(${c.id})" title="Remove prepared match">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+            </div>
+          ` : ''}
           ${Number(c.is_open_play) === 1 ? `
             <div style="text-align:center;padding:12px 6px;">
               <div style="font-size:0.8rem;color:var(--clr-green);font-weight:700;margin-bottom:8px;">
@@ -3329,7 +3492,7 @@ async function loadCourts(silent = false) {
               <div style="display:flex;gap:8px;flex-direction:column;">
                 <select id="courtPlayoffSelect-${c.id}" class="form-select form-select-sm" style="font-size:0.8rem;">
                   ${pendingPlayoffs.map(pm => `
-                    <option value="${pm.id}">[${pm.round.replace('_',' ').toUpperCase()} #${pm.match_number}] ${pm.team1_name} vs ${pm.team2_name}</option>
+                    <option value="${pm.id}">[${pm.round.replace(/_/g,' ').toUpperCase()} #${pm.match_number}] ${pm.team1_name} vs ${pm.team2_name}</option>
                   `).join('')}
                 </select>
                 <div style="display:flex;gap:6px;">
@@ -3431,12 +3594,18 @@ function renderCourtsTeamsRoster(teams, playingMap) {
       }).join('');
   }
 
-  const filtered = currentCourtTeamsBracket === 'all'
+  const q = (document.getElementById('courtTeamsSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = (currentCourtTeamsBracket === 'all'
     ? list
-    : list.filter(t => String(t.bracket_id) === String(currentCourtTeamsBracket));
+    : list.filter(t => String(t.bracket_id) === String(currentCourtTeamsBracket))
+  ).filter(t => {
+    if (!q) return true;
+    const hay = `${t.player1 || ''} ${t.player2 || ''} bracket ${t.bracket_name || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="empty-state" style="padding:28px 20px;"><p style="font-size:0.85rem;">No checked-in teams in this bracket yet.</p></div>`;
+    container.innerHTML = `<div class="empty-state" style="padding:28px 20px;"><p style="font-size:0.85rem;">${q ? 'No players matched your search.' : 'No checked-in teams in this bracket yet.'}</p></div>`;
     return;
   }
 
@@ -3457,7 +3626,8 @@ function renderCourtsTeamsRoster(teams, playingMap) {
       const isUnlimited = limit === 0;
       const atLimit = !isUnlimited && played >= limit;
       const activeCourt = pMap[String(t.id)] || null;
-      return `<tr style="${activeCourt ? 'background:rgba(16,185,129,0.07);' : ''}">
+      const prepCourt   = !activeCourt ? ((window.preparedTeamCourtMap || {})[String(t.id)] || null) : null;
+      return `<tr style="${activeCourt ? 'background:rgba(16,185,129,0.07);' : (prepCourt ? 'background:rgba(245,158,11,0.06);' : '')}">
         <td><span class="b-avatar ba-${t.bracket_name}">${t.bracket_name}</span></td>
         <td style="font-weight:600;">
           ${t.player1} <span style="color:var(--txt-muted);">/</span> ${t.player2}
@@ -3472,13 +3642,16 @@ function renderCourtsTeamsRoster(teams, playingMap) {
         <td style="text-align:center;white-space:nowrap;">
           ${activeCourt
             ? `<span class="badge badge-available" style="display:inline-flex;align-items:center;gap:5px;"><span class="live-dot" style="width:6px;height:6px;"></span> Playing • Court ${activeCourt}</span>`
-            : `<span class="badge badge-pending">Waiting</span>`}
+            : prepCourt
+              ? `<span class="badge" style="background:rgba(245,158,11,0.2);color:var(--clr-amber);border:1px solid rgba(245,158,11,0.38);"><i class="fas fa-clipboard-list me-1"></i>Prepared • Court ${prepCourt}</span>`
+              : `<span class="badge badge-pending">Waiting</span>`}
         </td>
         <td class="text-right" style="white-space:nowrap;">
           <div style="display:inline-flex;align-items:center;gap:6px;">
             ${activeCourt
               ? `<span class="badge badge-available" style="font-size:0.72rem;padding:5px 10px;"><i class="fas fa-table-tennis-paddle-ball me-1"></i> Playing</span>`
               : `<button class="btn btn-green btn-xs" onclick="openSendToCourtModal(${t.id})" title="Proceed this pair to a court"><i class="fas fa-play"></i> Court</button>`}
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="openTransferBracketModal(${t.id})" title="Transfer to another bracket"><i class="fas fa-right-left"></i></button>
             <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
             <button class="btn btn-danger btn-sm btn-icon" onclick="deleteTeam(${t.id})" title="Check out team"><i class="fas fa-trash"></i></button>
           </div>
@@ -3765,7 +3938,7 @@ async function loadTeams() {
   allTeams = active || [];
   checkedOutTeams = checkedOut || [];
   renderCheckInTeams(pendingCheckInTeams);
-  renderTeams(allTeams);
+  applyActiveTeamsFilter();
   renderCheckedOutTeams(checkedOutTeams);
   updateBracketPairCounts();
   const sel = document.getElementById('historyTeamFilter');
@@ -3786,6 +3959,14 @@ function renderCheckInTeams(teams) {
     c.innerHTML = `<div class="empty-state" style="padding:24px 20px;"><p style="font-size:0.84rem;">No players waiting for check-in. Click <strong>Add Team</strong> to register a pair.</p></div>`;
     return;
   }
+  const q = (document.getElementById('checkInSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? teams.filter(t => `${t.player1 || ''} ${t.player2 || ''} bracket ${t.bracket_name || ''}`.toLowerCase().includes(q))
+    : teams;
+  if (filtered.length === 0) {
+    c.innerHTML = `<div class="empty-state" style="padding:24px 20px;"><p style="font-size:0.84rem;">No check-in players matched "<strong>${q.replace(/</g,'&lt;')}</strong>".</p></div>`;
+    return;
+  }
   c.innerHTML = `<table class="data-table">
     <thead><tr>
       <th>Bracket</th>
@@ -3796,7 +3977,7 @@ function renderCheckInTeams(teams) {
       <th class="text-right">Actions</th>
     </tr></thead>
     <tbody>
-    ${teams.map(t => {
+    ${filtered.map(t => {
       const dt = t.created_at ? new Date(t.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
       return `<tr>
         <td><span class="b-avatar ba-${t.bracket_name}">${t.bracket_name}</span></td>
@@ -3809,6 +3990,7 @@ function renderCheckInTeams(teams) {
             <button class="btn btn-green btn-xs" onclick="checkInTeam(${t.id})" title="Check in team to Bracket ${t.bracket_name}">
               <i class="fas fa-check"></i> Check In
             </button>
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="openTransferBracketModal(${t.id})" title="Transfer to another bracket"><i class="fas fa-right-left"></i></button>
             <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
             <button class="btn btn-danger btn-sm btn-icon" onclick="permanentDeleteTeam(${t.id})" title="Remove from check-in"><i class="fas fa-trash"></i></button>
           </div>
@@ -3901,12 +4083,17 @@ function renderTeams(teams) {
       const isUnlimited = limit === 0;
       const atLimit = !isUnlimited && played >= limit;
       const activeCourt = (window.playingTeamCourtMap || {})[String(t.id)] || null;
+      const prepCourt   = !activeCourt ? ((window.preparedTeamCourtMap || {})[String(t.id)] || null) : null;
       return `
-      <tr style="${activeCourt ? 'background:rgba(16,185,129,0.07);' : ''}">
+      <tr style="${activeCourt ? 'background:rgba(16,185,129,0.07);' : (prepCourt ? 'background:rgba(245,158,11,0.06);' : '')}">
         <td><span class="b-avatar ba-${t.bracket_name}">${t.bracket_name}</span></td>
         <td style="font-weight:600;">
           ${t.player1} <span style="color:var(--txt-muted);">/</span> ${t.player2}
-          ${activeCourt ? `<span class="badge badge-available ms-2" style="font-size:0.68rem;"><i class="fas fa-circle" style="font-size:0.45rem;margin-right:4px;"></i>Playing • Court ${activeCourt}</span>` : ''}
+          ${activeCourt
+            ? `<span class="badge badge-available ms-2" style="font-size:0.68rem;"><i class="fas fa-circle" style="font-size:0.45rem;margin-right:4px;"></i>Playing • Court ${activeCourt}</span>`
+            : prepCourt
+              ? `<span class="badge ms-2" style="font-size:0.68rem;background:rgba(245,158,11,0.2);color:var(--clr-amber);border:1px solid rgba(245,158,11,0.38);"><i class="fas fa-clipboard-list me-1"></i>Prepared • Court ${prepCourt}</span>`
+              : ''}
         </td>
         <td>${t.player1}</td>
         <td>${t.player2}</td>
@@ -3920,6 +4107,7 @@ function renderTeams(teams) {
             ${activeCourt
               ? `<span class="badge badge-available" style="font-size:0.72rem;padding:5px 10px;"><i class="fas fa-table-tennis-paddle-ball me-1"></i> Playing</span>`
               : `<button class="btn btn-green btn-xs" onclick="openSendToCourtModal(${t.id})" title="Proceed this pair to a court"><i class="fas fa-play"></i> Court</button>`}
+            <button class="btn btn-ghost btn-sm btn-icon" onclick="openTransferBracketModal(${t.id})" title="Transfer to another bracket"><i class="fas fa-right-left"></i></button>
             <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditTeamModal(${t.id})" title="Edit player names"><i class="fas fa-pen"></i></button>
             <button class="btn btn-danger btn-sm btn-icon" onclick="deleteTeam(${t.id})" title="Check out team"><i class="fas fa-trash"></i></button>
           </div>
@@ -3930,14 +4118,28 @@ function renderTeams(teams) {
   </table>`;
 }
 
+let currentActiveTeamsBracket = 'all';
+
+function applyActiveTeamsFilter() {
+  const q = (document.getElementById('activeTeamsSearchInput')?.value || '').trim().toLowerCase();
+  const base = currentActiveTeamsBracket === 'all'
+    ? allTeams
+    : allTeams.filter(t => String(t.bracket_id) === String(currentActiveTeamsBracket));
+  const filtered = q
+    ? base.filter(t => `${t.player1 || ''} ${t.player2 || ''} bracket ${t.bracket_name || ''}`.toLowerCase().includes(q))
+    : base;
+  renderTeams(filtered);
+}
+
 function filterTeamsByBracket(bracketId, el) {
+  currentActiveTeamsBracket = String(bracketId);
   document.querySelectorAll('#teamFilterPills .filter-pill').forEach(p => {
     p.className = 'filter-pill';
   });
   const pkey = el.dataset.pkey || '';
   const activeKey = bracketId === 'all' ? 'all' : (['A', 'B', 'C', 'D'].includes(pkey) ? pkey : 'custom');
   el.className = `filter-pill pill-active-${activeKey}`;
-  renderTeams(bracketId === 'all' ? allTeams : allTeams.filter(t => t.bracket_id == bracketId));
+  applyActiveTeamsFilter();
 }
 
 async function addTeam() {
@@ -4029,71 +4231,310 @@ function openEditTeamModal(id) {
   setTimeout(() => document.getElementById('editPlayer1').focus(), 150);
 }
 
+function openTransferBracketModal(id) {
+  const team = allTeams.find(t => t.id == id) || pendingCheckInTeams.find(t => t.id == id);
+  if (!team) return;
+  if ((window.playingTeamCourtMap || {})[String(team.id)]) {
+    toast('Finish or cancel this pair\'s active court match before transferring brackets.', 'error');
+    return;
+  }
+
+  document.getElementById('transferTeamId').value = team.id;
+  document.getElementById('transferTeamLabel').innerHTML =
+    `<span class="b-avatar ba-${team.bracket_name}" style="width:22px;height:22px;font-size:0.7rem;display:inline-flex;margin-right:8px;">${team.bracket_name}</span>${team.player1} / ${team.player2} <span style="font-size:0.75rem;color:var(--txt-muted);font-weight:600;margin-left:6px;">(Currently Bracket ${team.bracket_name})</span>`;
+
+  const brackets = window.cachedBracketsList || [];
+  const counts = getBracketPairCounts();
+  const otherBrackets = brackets.filter(b => String(b.id) !== String(team.bracket_id));
+  const defaultTarget = otherBrackets[0] ? String(otherBrackets[0].id) : String(team.bracket_id);
+  document.getElementById('transferTargetBracketId').value = defaultTarget;
+
+  const grid = document.getElementById('transferBracketGrid');
+  grid.innerHTML = brackets.map(b => {
+    const isCurrent = String(b.id) === String(team.bracket_id);
+    const isSelected = String(b.id) === defaultTarget;
+    const cnt = counts[String(b.id)] || 0;
+    return `
+      <div class="bracket-pick-btn ${isSelected ? 'selected' : ''}" data-bval="${b.id}"
+        style="${isCurrent ? 'opacity:0.48;cursor:not-allowed;' : ''}"
+        onclick="${isCurrent ? '' : `selectTransferBracketPick('${b.id}')`}">
+        <span class="b-avatar ba-${b.name}">${b.name}</span>
+        <span>Bracket ${b.name}${isCurrent ? ' (Current)' : ''}</span>
+        <span style="margin-left:auto;font-size:0.72rem;color:var(--txt-muted);font-weight:600;">${formatPairLabel(cnt)}</span>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('transferSubmitBtn').disabled = otherBrackets.length === 0;
+  openModal('transferBracketModal');
+}
+
+function selectTransferBracketPick(bracketId) {
+  document.getElementById('transferTargetBracketId').value = bracketId;
+  document.querySelectorAll('#transferBracketGrid .bracket-pick-btn').forEach(btn => {
+    btn.classList.toggle('selected', String(btn.dataset.bval) === String(bracketId));
+  });
+}
+
+async function submitTransferBracket() {
+  const id = document.getElementById('transferTeamId').value;
+  const bracket_id = document.getElementById('transferTargetBracketId').value;
+  if (!id || !bracket_id) return;
+  const res = await api('api/teams.php?action=transfer_bracket', 'PUT', { id, bracket_id });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('transferBracketModal');
+  toast(res.message || 'Pair transferred!', 'success');
+  loadTeams();
+  loadCourts();
+  loadMatches();
+  loadStandings();
+  loadPlayoffs();
+}
+
 async function openSendToCourtModal(teamId) {
   const team = allTeams.find(t => t.id == teamId);
   if (!team) return;
 
-  const [courts, matches] = await Promise.all([
+  const [courts, allCatMatches, playoffsData] = await Promise.all([
     api('api/courts.php'),
-    api(`api/matches.php?bracket_id=${team.bracket_id}&category=${currentCategory}`)
+    api(`api/matches.php?category=${currentCategory}`),
+    api(`api/playoffs.php?category=${currentCategory}`)
   ]);
 
   document.getElementById('stcTeam1Id').value = team.id;
   document.getElementById('stcTeam1Label').innerHTML = `<span class="b-avatar ba-${team.bracket_name}" style="width:22px;height:22px;font-size:0.7rem;display:inline-flex;margin-right:8px;">${team.bracket_name}</span>${team.player1} / ${team.player2}`;
 
-  // Track teams currently playing & pending opponents for this team
-  const busyTeamIds = new Set();
+  const courtNameById = {};
+  (courts || []).forEach(ct => { courtNameById[String(ct.id)] = ct.name; });
+
+  // Track ALL teams currently in-game (with their court name), completed H2H scores, and pending matches vs Team 1
+  const busyCourtByTeam = {};
   const pendingOppIds = new Set();
-  (matches || []).forEach(m => {
+  const playedScoresByOpp = {}; // oppId -> ["11-7", ...]
+
+  (allCatMatches || []).forEach(m => {
+    const t1 = String(m.team1_id);
+    const t2 = String(m.team2_id);
+    const me = String(team.id);
     if (m.status === 'in_progress') {
-      busyTeamIds.add(String(m.team1_id));
-      busyTeamIds.add(String(m.team2_id));
+      const cName = m.court_name || courtNameById[String(m.court_id)] || 'Court';
+      busyCourtByTeam[t1] = cName;
+      busyCourtByTeam[t2] = cName;
     } else if (m.status === 'pending') {
-      if (String(m.team1_id) === String(team.id)) pendingOppIds.add(String(m.team2_id));
-      if (String(m.team2_id) === String(team.id)) pendingOppIds.add(String(m.team1_id));
+      if (t1 === me) pendingOppIds.add(t2);
+      if (t2 === me) pendingOppIds.add(t1);
+    } else if (m.status === 'completed') {
+      if (t1 === me) {
+        (playedScoresByOpp[t2] = playedScoresByOpp[t2] || []).push(`${m.team1_score}-${m.team2_score}`);
+      } else if (t2 === me) {
+        (playedScoresByOpp[t1] = playedScoresByOpp[t1] || []).push(`${m.team2_score}-${m.team1_score}`);
+      }
+    }
+  });
+  (playoffsData?.matches || []).forEach(pm => {
+    if (pm.status === 'in_progress') {
+      const cName = pm.court_name || courtNameById[String(pm.court_id)] || 'Court';
+      if (pm.team1_id) busyCourtByTeam[String(pm.team1_id)] = cName;
+      if (pm.team2_id) busyCourtByTeam[String(pm.team2_id)] = cName;
     }
   });
 
-  if (busyTeamIds.has(String(team.id))) {
-    toast('This pair is already playing on a court right now!', 'error');
+  if (busyCourtByTeam[String(team.id)]) {
+    toast(`This pair is currently playing on Court ${busyCourtByTeam[String(team.id)]}!`, 'error');
     return;
   }
 
-  const opponents = allTeams
-    .filter(t => String(t.bracket_id) === String(team.bracket_id) && String(t.id) !== String(team.id) && !busyTeamIds.has(String(t.id)))
-    .sort((a, b) => (pendingOppIds.has(String(b.id)) ? 1 : 0) - (pendingOppIds.has(String(a.id)) ? 1 : 0) || (parseInt(a.games_played || 0) - parseInt(b.games_played || 0)));
+  // Include ALL checked-in pairs in the same bracket (even in-game or already played)
+  const bracketPeers = allTeams
+    .filter(t => String(t.bracket_id) === String(team.bracket_id) && String(t.id) !== String(team.id))
+    .map(o => {
+      const oid = String(o.id);
+      const scores = playedScoresByOpp[oid] || [];
+      return {
+        ...o,
+        hasPlayed: scores.length > 0,
+        scoreText: scores.join(', '),
+        hasPending: pendingOppIds.has(oid),
+        inGameCourt: busyCourtByTeam[oid] || null
+      };
+    })
+    .sort((a, b) =>
+      (a.hasPlayed === b.hasPlayed ? 0 : (a.hasPlayed ? 1 : -1)) ||
+      ((a.inGameCourt ? 1 : 0) - (b.inGameCourt ? 1 : 0)) ||
+      ((b.hasPending ? 1 : 0) - (a.hasPending ? 1 : 0)) ||
+      (parseInt(a.games_played || 0) - parseInt(b.games_played || 0))
+    );
 
-  const oppSel = document.getElementById('stcOpponentSelect');
-  if (opponents.length === 0) {
-    oppSel.innerHTML = `<option value="">No available opponents in Bracket ${team.bracket_name}</option>`;
-  } else {
-    oppSel.innerHTML = opponents.map(o => {
-      const hasPending = pendingOppIds.has(String(o.id)) ? ' ★ Pending Match' : '';
-      return `<option value="${o.id}">${o.player1} / ${o.player2} (${o.games_played || 0}g)${hasPending}</option>`;
-    }).join('');
+  const unplayedAvail  = bracketPeers.filter(o => !o.hasPlayed && !o.inGameCourt);
+  const unplayedInGame = bracketPeers.filter(o => !o.hasPlayed && o.inGameCourt);
+  const alreadyPlayed  = bracketPeers.filter(o => o.hasPlayed);
+  const selectableCount = bracketPeers.filter(o => !o.inGameCourt).length;
+
+  // Render visual Matchup Tracker checklist
+  const countsEl = document.getElementById('stcMatchupCounts');
+  const listEl   = document.getElementById('stcMatchupList');
+  const unplayedTotal = unplayedAvail.length + unplayedInGame.length;
+  if (countsEl) {
+    countsEl.innerHTML = `
+      <span>Bracket ${team.bracket_name} Matchups</span>
+      <span style="display:inline-flex;gap:6px;">
+        <span class="badge badge-available" style="font-size:0.68rem;">Not Played: ${unplayedTotal}</span>
+        <span class="badge badge-pending" style="font-size:0.68rem;">Played: ${alreadyPlayed.length}</span>
+      </span>
+    `;
+  }
+  if (listEl) {
+    if (bracketPeers.length === 0) {
+      listEl.innerHTML = `<div style="font-size:0.8rem;color:var(--txt-muted);text-align:center;padding:6px;">No other pairs in Bracket ${team.bracket_name}.</div>`;
+    } else {
+      listEl.innerHTML = bracketPeers.map(o => {
+        const statusBadges = [
+          o.hasPlayed
+            ? `<span class="badge badge-in_progress" style="font-size:0.66rem;">✓ Played (${o.scoreText})</span>`
+            : `<span class="badge badge-available" style="font-size:0.66rem;">★ Not Played Yet</span>`,
+          o.inGameCourt
+            ? `<span class="badge" style="font-size:0.66rem;background:rgba(245,158,11,0.2);color:var(--clr-amber);border:1px solid rgba(245,158,11,0.4);">🎮 In-Game • Court ${o.inGameCourt}</span>`
+            : ''
+        ].filter(Boolean).join(' ');
+        return `
+          <div onclick="document.getElementById('stcOpponentSelect').value='${o.id}'; syncSendToCourtButtons();"
+            style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--border-subtle);cursor:pointer;">
+            <div style="font-size:0.8rem;font-weight:700;color:var(--txt-primary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              ${o.player1} / ${o.player2} <span style="color:var(--txt-muted);font-weight:500;">(${o.games_played || 0}g)</span>
+            </div>
+            <div style="display:inline-flex;gap:4px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;">${statusBadges}</div>
+          </div>
+        `;
+      }).join('');
+    }
   }
 
-  const eligibleCourts = (courts || []).filter(c =>
-    c.status === 'available' &&
-    !c.current_match_id &&
-    !c.active_playoff_id &&
-    !c.active_open_play_id &&
-    Number(c.is_open_play) !== 1 &&
-    (!c.bracket_id || String(c.bracket_id) === String(team.bracket_id))
-  );
+  // Save modal lookup maps so syncSendToCourtButtons() knows which opponent or court is busy
+  window._stcModalMeta = { busyCourtByTeam, courtFreeMap: {} };
+
+  // Render grouped dropdown options (all selectable — busy opponents can still be Prepared!)
+  const oppSel = document.getElementById('stcOpponentSelect');
+  if (bracketPeers.length === 0) {
+    oppSel.innerHTML = `<option value="">No opponents in Bracket ${team.bracket_name}</option>`;
+  } else {
+    let groupsHtml = '';
+    if (unplayedAvail.length > 0) {
+      groupsHtml += `<optgroup label="★ Not Played Yet — Available (${unplayedAvail.length})">` +
+        unplayedAvail.map(o => `<option value="${o.id}">★ ${o.player1} / ${o.player2} (${o.games_played || 0}g) — Not Played Yet</option>`).join('') +
+        `</optgroup>`;
+    }
+    if (unplayedInGame.length > 0) {
+      groupsHtml += `<optgroup label="🎮 Not Played Yet — Currently In-Game (${unplayedInGame.length})">` +
+        unplayedInGame.map(o => `<option value="${o.id}">🎮 ${o.player1} / ${o.player2} (${o.games_played || 0}g) — Not Played Yet [IN-GAME • Court ${o.inGameCourt}]</option>`).join('') +
+        `</optgroup>`;
+    }
+    if (alreadyPlayed.length > 0) {
+      groupsHtml += `<optgroup label="✓ Already Played (${alreadyPlayed.length})">` +
+        alreadyPlayed.map(o => {
+          const ig = o.inGameCourt ? ` [IN-GAME • Court ${o.inGameCourt}]` : '';
+          return `<option value="${o.id}">✓ ${o.player1} / ${o.player2} (${o.games_played || 0}g) — Played (${o.scoreText})${ig}</option>`;
+        }).join('') +
+        `</optgroup>`;
+    }
+    oppSel.innerHTML = groupsHtml;
+  }
+
+  // Show ALL eligible courts for this bracket (Available courts first, then In-Use courts for Prepare!)
+  const allBracketCourts = (courts || [])
+    .filter(c =>
+      c.status !== 'maintenance' &&
+      Number(c.is_open_play) !== 1 &&
+      (!c.bracket_id || String(c.bracket_id) === String(team.bracket_id))
+    )
+    .map(c => {
+      const isFree = c.status === 'available' && !c.current_match_id && !c.active_playoff_id && !c.active_open_play_id;
+      window._stcModalMeta.courtFreeMap[String(c.id)] = isFree;
+      return { ...c, isFree };
+    })
+    .sort((a, b) => (a.isFree === b.isFree ? 0 : (a.isFree ? -1 : 1)));
 
   const courtSel = document.getElementById('stcCourtSelect');
-  if (eligibleCourts.length === 0) {
-    courtSel.innerHTML = `<option value="">No available court for Bracket ${team.bracket_name}</option>`;
+  if (allBracketCourts.length === 0) {
+    courtSel.innerHTML = `<option value="">No court configured for Bracket ${team.bracket_name}</option>`;
   } else {
-    courtSel.innerHTML = eligibleCourts.map(c => {
+    courtSel.innerHTML = allBracketCourts.map(c => {
       const tag = c.bracket_name ? `Bracket ${c.bracket_name}` : 'Unrestricted';
-      return `<option value="${c.id}">Court ${c.name} (${tag})</option>`;
+      const stateTxt = c.isFree
+        ? '🟢 Available Now'
+        : (c.active_prepared_match_id ? '⏳ In-Game • Has Prepared Match' : '⏳ In-Game (Can Prepare Next)');
+      return `<option value="${c.id}">Court ${c.name} (${tag}) — ${stateTxt}</option>`;
     }).join('');
   }
 
-  document.getElementById('stcSubmitBtn').disabled = (opponents.length === 0 || eligibleCourts.length === 0);
+  syncSendToCourtButtons();
   openModal('sendTeamToCourtModal');
+}
+
+function syncSendToCourtButtons() {
+  const oppId   = document.getElementById('stcOpponentSelect')?.value || '';
+  const courtId = document.getElementById('stcCourtSelect')?.value || '';
+  const meta    = window._stcModalMeta || { busyCourtByTeam: {}, courtFreeMap: {} };
+
+  const hasValidSelection = Boolean(oppId && courtId);
+  const oppBusyCourt      = oppId ? (meta.busyCourtByTeam[String(oppId)] || null) : null;
+  const isCourtFree       = courtId ? Boolean(meta.courtFreeMap[String(courtId)]) : false;
+
+  const prepBtn = document.getElementById('stcPrepareBtn');
+  const playBtn = document.getElementById('stcSubmitBtn');
+  const hintEl  = document.getElementById('stcActionHint');
+
+  if (prepBtn) prepBtn.disabled = !hasValidSelection;
+  if (playBtn) playBtn.disabled = !(hasValidSelection && isCourtFree && !oppBusyCourt);
+
+  if (hintEl) {
+    if (!hasValidSelection) {
+      hintEl.textContent = 'Select an opponent and a court above.';
+    } else if (!isCourtFree && oppBusyCourt) {
+      hintEl.innerHTML = `<span style="color:var(--clr-amber);"><i class="fas fa-clock me-1"></i>Both the court and opponent are currently in-game — click <strong>Prepare</strong> to stage them On-Deck!</span>`;
+    } else if (!isCourtFree) {
+      hintEl.innerHTML = `<span style="color:var(--clr-amber);"><i class="fas fa-clipboard-list me-1"></i>This court is currently in-game — click <strong>Prepare</strong> now, then click <strong>Play</strong> once the court finishes!</span>`;
+    } else if (oppBusyCourt) {
+      hintEl.innerHTML = `<span style="color:var(--clr-amber);"><i class="fas fa-clock me-1"></i>Opponent is currently in-game on Court ${oppBusyCourt} — click <strong>Prepare</strong> to queue them next!</span>`;
+    } else {
+      hintEl.innerHTML = `<span style="color:var(--clr-green);"><i class="fas fa-circle-check me-1"></i>Court is open! Click <strong>Proceed to Court</strong> to play now, or <strong>Prepare</strong> to stage On-Deck.</span>`;
+    }
+  }
+}
+
+async function submitPrepareTeamOnCourt() {
+  const team1_id = document.getElementById('stcTeam1Id').value;
+  const team2_id = document.getElementById('stcOpponentSelect').value;
+  const court_id = document.getElementById('stcCourtSelect').value;
+  if (!team1_id || !team2_id || !court_id) {
+    toast('Please select an opponent and a court.', 'error');
+    return;
+  }
+  const res = await api('api/courts.php?action=prepare_match', 'POST', {
+    court_id, team1_id, team2_id, category: currentCategory
+  });
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('sendTeamToCourtModal');
+  toast(res.message || 'Match prepared on court!', 'success');
+  switchTab('courts', document.getElementById('nav-courts'));
+  loadTeams();
+  loadMatches();
+}
+
+async function playPreparedMatch(courtId) {
+  const res = await api('api/courts.php?action=play_prepared', 'POST', { court_id: courtId });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Prepared match started!', 'success');
+  loadCourts();
+  loadTeams();
+  loadMatches();
+}
+
+async function cancelPreparedMatch(courtId) {
+  const res = await api('api/courts.php?action=cancel_prepared', 'POST', { court_id: courtId });
+  if (res.error) { toast(res.error, 'error'); return; }
+  toast(res.message || 'Prepared match cleared.', 'info');
+  loadCourts();
+  loadTeams();
 }
 
 async function submitSendTeamToCourt() {
@@ -4847,10 +5288,11 @@ async function loadPlayoffs() {
     return;
   }
 
-  const qf = matches.filter(m => m.round === 'quarterfinals');
-  const sf = matches.filter(m => m.round === 'semifinals');
-  const fn = matches.filter(m => m.round === 'finals');
-  const tp = matches.filter(m => m.round === 'third_place');
+  const r16 = matches.filter(m => m.round === 'round_of_16');
+  const qf  = matches.filter(m => m.round === 'quarterfinals');
+  const sf  = matches.filter(m => m.round === 'semifinals');
+  const fn  = matches.filter(m => m.round === 'finals');
+  const tp  = matches.filter(m => m.round === 'third_place');
   const allQuals = data.all_qualifiers || [];
 
   const renderTeamOptions = (selectedId, selectedName = '') => {
@@ -4931,12 +5373,52 @@ async function loadPlayoffs() {
     `;
   };
 
-  if (qf.length === 0) {
-    // Direct to Semifinals layout (4 qualifiers from 2 brackets)
+  if (r16.length > 0) {
+    // 16-Team Elimination Bracket (Round of 16 -> Quarterfinals -> Semifinals -> Finals & 3rd Place)
     container.innerHTML = `
       <div class="mb-3">
         <span class="badge" style="background:var(--grad-brand-soft);color:var(--clr-pink-light);border:1px solid rgba(244,114,182,0.35);padding:6px 12px;font-size:0.78rem;">
-          <i class="fas fa-bolt me-1"></i> Direct to Semifinals (4 Qualifiers) — Select matchups manually below
+          <i class="fas fa-sitemap me-1"></i> Round of 16 Elimination (Crossover Seeding)
+        </span>
+      </div>
+      <div style="overflow-x:auto;padding-bottom:8px;">
+        <div class="playoff-bracket" style="grid-template-columns: repeat(4, minmax(245px, 1fr)); min-width: 1020px;">
+          <div>
+            <div class="playoff-col-title"><i class="fas fa-bolt"></i> Round of 16</div>
+            ${r16.map(m => renderCard(m, `Round of 16 #${m.match_number}`)).join('')}
+          </div>
+          <div>
+            <div class="playoff-col-title"><i class="fas fa-layer-group"></i> Quarterfinals</div>
+            ${qf.map(m => renderCard(m, `Quarterfinal ${m.match_number}`)).join('')}
+          </div>
+          <div>
+            <div class="playoff-col-title"><i class="fas fa-fire"></i> Semifinals</div>
+            ${sf.map(m => renderCard(m, `Semifinal ${m.match_number}`)).join('')}
+          </div>
+          <div>
+            <div class="playoff-col-title"><i class="fas fa-trophy"></i> Finals &amp; 3rd Place</div>
+            ${fn.map(m => renderCard(m, 'Championship Finals', true)).join('')}
+            ${tp.map(m => renderCard(m, '3rd Place Match')).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (qf.length === 0 && sf.length === 0) {
+    // Direct to Finals (2 qualifiers)
+    container.innerHTML = `
+      <div class="playoff-bracket" style="grid-template-columns: minmax(280px, 520px);">
+        <div>
+          <div class="playoff-col-title"><i class="fas fa-trophy"></i> Finals</div>
+          ${fn.map(m => renderCard(m, 'Championship Finals', true)).join('')}
+        </div>
+      </div>
+    `;
+  } else if (qf.length === 0) {
+    // Direct to Semifinals layout (4 qualifiers)
+    container.innerHTML = `
+      <div class="mb-3">
+        <span class="badge" style="background:var(--grad-brand-soft);color:var(--clr-pink-light);border:1px solid rgba(244,114,182,0.35);padding:6px 12px;font-size:0.78rem;">
+          <i class="fas fa-bolt me-1"></i> Direct to Semifinals — You can adjust matchups manually below
         </span>
       </div>
       <div class="playoff-bracket" style="grid-template-columns: repeat(2, 1fr);">
@@ -5061,7 +5543,7 @@ function renderPlayoffQualifiersGrid() {
 
   const genBtn = document.getElementById('generatePlayoffsBtn');
   if (genBtn) {
-    const stageLabel = totalSelected <= 2 ? 'Finals' : (totalSelected <= 4 ? 'Semifinals' : 'Quarterfinals');
+    const stageLabel = totalSelected <= 2 ? 'Finals' : (totalSelected <= 4 ? 'Semifinals' : (totalSelected <= 8 ? 'Quarterfinals' : 'Round of 16'));
     genBtn.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i> Generate ${stageLabel} (${totalSelected} Teams)`;
   }
 }
@@ -5075,7 +5557,7 @@ async function generatePlayoffs() {
     bracket_counts[b] = c;
     totalSelected += c;
   });
-  const stageLabel = totalSelected <= 2 ? 'Finals' : (totalSelected <= 4 ? 'Semifinals' : 'Quarterfinals');
+  const stageLabel = totalSelected <= 2 ? 'Finals' : (totalSelected <= 4 ? 'Semifinals' : (totalSelected <= 8 ? 'Quarterfinals' : 'Round of 16'));
   const yes = await confirm2(
     `Generate ${stageLabel}`,
     `This will seed ${totalSelected} selected team(s) into ${stageLabel} (replacing any existing playoff bracket). Continue?`,
@@ -5110,7 +5592,7 @@ function openPlayoffScoreModal(playoffId, preselectCourtId = null, preselectedWi
   const m = window.playoffMatchesMap[playoffId];
   if (!m) return;
   document.getElementById('playoffMatchId').value = m.id;
-  const roundLabel = m.round.replace('_', ' ').toUpperCase();
+  const roundLabel = m.round.replace(/_/g, ' ').toUpperCase();
   document.getElementById('playoffScoreModalTitle').textContent = `${roundLabel} #${m.match_number}`;
 
   initScorePicker('playoff', {
@@ -5375,7 +5857,7 @@ async function viewArchivedTournament(id) {
               const w1 = +m.team1_score > +m.team2_score;
               const w2 = +m.team2_score > +m.team1_score;
               return `<tr>
-                <td><span class="badge" style="background:var(--grad-brand-soft);color:var(--clr-pink-light);">${m.round.replace('_',' ').toUpperCase()} #${m.match_number}</span></td>
+                <td><span class="badge" style="background:var(--grad-brand-soft);color:var(--clr-pink-light);">${m.round.replace(/_/g,' ').toUpperCase()} #${m.match_number}</span></td>
                 <td style="font-weight:${w1?'700':'500'};color:${w1?'var(--clr-green)':'inherit'};">${w1?'<i class="fas fa-crown text-amber me-1"></i>':''}${m.team1_name}</td>
                 <td style="text-align:center;font-weight:800;">${m.team1_score} - ${m.team2_score}</td>
                 <td style="font-weight:${w2?'700':'500'};color:${w2?'var(--clr-green)':'inherit'};">${w2?'<i class="fas fa-crown text-amber me-1"></i>':''}${m.team2_name}</td>
@@ -5652,7 +6134,7 @@ function updateBracketPairCounts() {
   // 4. Generate Round Robin modal bracket picker
   document.querySelectorAll('#bracketPickerGrid .bracket-pick-btn').forEach(btn => {
     const bid = String(btn.dataset.val || '');
-    const cnt = counts[bid] || 0;
+    const cnt = bid === 'all' ? totalPairs : (counts[bid] || 0);
     let badge = btn.querySelector('.pair-cnt-badge');
     if (!badge) {
       badge = document.createElement('span');
@@ -5703,10 +6185,14 @@ function renderBracketUI(brackets) {
   const pickerGrid = document.getElementById('bracketPickerGrid');
   if (pickerGrid && brackets.length > 0) {
     const genInput = document.getElementById('generateBracket');
-    const selectedId = (genInput && brackets.some(b => b.id == genInput.value)) ? genInput.value : brackets[0].id;
+    const selectedId = (genInput && (genInput.value === 'all' || brackets.some(b => b.id == genInput.value))) ? genInput.value : 'all';
     if (genInput) genInput.value = selectedId;
-    pickerGrid.innerHTML = brackets.map(b => `
-      <div class="bracket-pick-btn ba-pick ${b.id == selectedId ? 'selected' : ''}" data-val="${b.id}" onclick="selectBracketPick(this)">
+    pickerGrid.innerHTML = `
+      <div class="bracket-pick-btn ba-pick ${selectedId === 'all' ? 'selected' : ''}" data-val="all" onclick="selectBracketPick(this)" style="grid-column:1 / -1;">
+        <span class="b-avatar" style="background:var(--grad-brand);color:#fff;"><i class="fas fa-layer-group" style="font-size:0.75rem;"></i></span> All Brackets
+      </div>
+    ` + brackets.map(b => `
+      <div class="bracket-pick-btn ba-pick ${String(b.id) === String(selectedId) ? 'selected' : ''}" data-val="${b.id}" onclick="selectBracketPick(this)">
         <span class="b-avatar ba-${b.name}">${b.name}</span> Bracket ${b.name}
       </div>
     `).join('');

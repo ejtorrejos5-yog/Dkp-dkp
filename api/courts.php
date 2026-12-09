@@ -71,6 +71,12 @@ switch ($method) {
                 opg.team2_score AS active_op_score2,
                 CASE WHEN op2.id IS NOT NULL THEN CONCAT(op1.name, ' / ', op2.name) ELSE op1.name END AS active_op_team1,
                 CASE WHEN op4.id IS NOT NULL THEN CONCAT(op3.name, ' / ', op4.name) ELSE op3.name END AS active_op_team2,
+                pm.id AS active_prepared_match_id,
+                pm.team1_id AS prepared_team1_id,
+                pm.team2_id AS prepared_team2_id,
+                CONCAT(pmt1.player1, ' / ', pmt1.player2) AS prepared_team1,
+                CONCAT(pmt2.player1, ' / ', pmt2.player2) AS prepared_team2,
+                pmb.name AS prepared_bracket_name,
                 (SELECT CONCAT(lt1.player1, ' / ', lt1.player2) FROM matches lm JOIN teams lt1 ON lm.team1_id = lt1.id WHERE lm.user_id = c.user_id AND lm.court_id = c.id AND lm.status = 'completed' ORDER BY lm.played_at DESC, lm.id DESC LIMIT 1) AS last_team1,
                 (SELECT CONCAT(lt2.player1, ' / ', lt2.player2) FROM matches lm JOIN teams lt2 ON lm.team2_id = lt2.id WHERE lm.user_id = c.user_id AND lm.court_id = c.id AND lm.status = 'completed' ORDER BY lm.played_at DESC, lm.id DESC LIMIT 1) AS last_team2,
                 (SELECT team1_score FROM matches lm WHERE lm.user_id = c.user_id AND lm.court_id = c.id AND lm.status = 'completed' ORDER BY lm.played_at DESC, lm.id DESC LIMIT 1) AS last_score1,
@@ -90,6 +96,10 @@ switch ($method) {
             LEFT JOIN open_play_players op2 ON opg.team1_p2_id = op2.id
             LEFT JOIN open_play_players op3 ON opg.team2_p1_id = op3.id
             LEFT JOIN open_play_players op4 ON opg.team2_p2_id = op4.id
+            LEFT JOIN matches pm ON c.prepared_match_id = pm.id AND pm.status = 'pending'
+            LEFT JOIN teams pmt1 ON pm.team1_id = pmt1.id
+            LEFT JOIN teams pmt2 ON pm.team2_id = pmt2.id
+            LEFT JOIN brackets pmb ON pm.bracket_id = pmb.id
             WHERE c.user_id = ?
             ORDER BY c.name
         ");
@@ -187,13 +197,149 @@ switch ($method) {
                     ->execute([$courtId, $matchId, $userId]);
             }
 
-            $pdo->prepare("UPDATE courts SET current_match_id = ?, current_playoff_id = NULL, current_open_play_id = NULL, status = 'in_use' WHERE id = ? AND user_id = ?")
-                ->execute([$matchId, $courtId, $userId]);
+            $pdo->prepare("UPDATE courts SET current_match_id = ?, current_playoff_id = NULL, current_open_play_id = NULL, prepared_match_id = CASE WHEN prepared_match_id = ? THEN NULL ELSE prepared_match_id END, status = 'in_use' WHERE id = ? AND user_id = ?")
+                ->execute([$matchId, $matchId, $courtId, $userId]);
 
             echo json_encode([
                 'match_id' => $matchId,
                 'message'  => "Match started on Court {$court['name']}!"
             ]);
+            break;
+        }
+
+        if ($action === 'prepare_match') {
+            $courtId  = (int)($data['court_id'] ?? 0);
+            $team1Id  = (int)($data['team1_id'] ?? 0);
+            $team2Id  = (int)($data['team2_id'] ?? 0);
+            $category = !empty($data['category']) ? $data['category'] : 'mens_doubles';
+
+            if (!$courtId || !$team1Id || !$team2Id) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Court, Team 1, and Opponent (Team 2) are required.']);
+                break;
+            }
+            if ($team1Id === $team2Id) {
+                http_response_code(400);
+                echo json_encode(['error' => 'A team cannot play against itself.']);
+                break;
+            }
+
+            $cStmt = $pdo->prepare("SELECT * FROM courts WHERE id = ? AND user_id = ? LIMIT 1");
+            $cStmt->execute([$courtId, $userId]);
+            $court = $cStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$court) { http_response_code(404); echo json_encode(['error' => 'Court not found.']); break; }
+            if (!empty($court['is_open_play'])) {
+                http_response_code(400);
+                echo json_encode(['error' => 'This court is reserved for Open Play.']);
+                break;
+            }
+
+            $tStmt = $pdo->prepare("SELECT * FROM teams WHERE id IN (?, ?) AND user_id = ? AND is_checked_in = 1 AND is_checked_out = 0");
+            $tStmt->execute([$team1Id, $team2Id, $userId]);
+            $tRows = $tStmt->fetchAll(PDO::FETCH_ASSOC);
+            if (count($tRows) < 2) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Both teams must be checked in and active.']);
+                break;
+            }
+            $bracketId = (int)$tRows[0]['bracket_id'];
+            if ((int)$tRows[1]['bracket_id'] !== $bracketId) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Both teams must belong to the same bracket.']);
+                break;
+            }
+            if (!empty($court['bracket_id']) && (int)$court['bracket_id'] !== $bracketId) {
+                $bNameStmt = $pdo->prepare("SELECT name FROM brackets WHERE id = ?");
+                $bNameStmt->execute([$court['bracket_id']]);
+                $bName = $bNameStmt->fetchColumn();
+                http_response_code(400);
+                echo json_encode(['error' => "Access denied! This court is exclusively reserved for Bracket $bName."]);
+                break;
+            }
+
+            // Reuse existing pending match between these 2 teams if available, else create a pending match
+            $findM = $pdo->prepare("
+                SELECT id FROM matches
+                WHERE user_id = ? AND bracket_id = ? AND category = ? AND status = 'pending'
+                  AND ((team1_id = ? AND team2_id = ?) OR (team1_id = ? AND team2_id = ?))
+                ORDER BY id ASC LIMIT 1
+            ");
+            $findM->execute([$userId, $bracketId, $category, $team1Id, $team2Id, $team2Id, $team1Id]);
+            $matchId = (int)($findM->fetchColumn() ?: 0);
+
+            if (!$matchId) {
+                $insM = $pdo->prepare("INSERT INTO matches (user_id, bracket_id, team1_id, team2_id, category, status) VALUES (?, ?, ?, ?, ?, 'pending')");
+                $insM->execute([$userId, $bracketId, $team1Id, $team2Id, $category]);
+                $matchId = (int)$pdo->lastInsertId();
+            }
+
+            $pdo->prepare("UPDATE courts SET prepared_match_id = ? WHERE id = ? AND user_id = ?")
+                ->execute([$matchId, $courtId, $userId]);
+
+            echo json_encode([
+                'prepared_match_id' => $matchId,
+                'message'           => "Match prepared on Court {$court['name']}! Click Play once the court is free."
+            ]);
+            break;
+        }
+
+        if ($action === 'play_prepared') {
+            $courtId = (int)($data['court_id'] ?? 0);
+            if (!$courtId) { http_response_code(400); echo json_encode(['error' => 'court_id is required']); break; }
+
+            $cStmt = $pdo->prepare("SELECT * FROM courts WHERE id = ? AND user_id = ? LIMIT 1");
+            $cStmt->execute([$courtId, $userId]);
+            $court = $cStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$court) { http_response_code(404); echo json_encode(['error' => 'Court not found']); break; }
+            if (!empty($court['current_match_id']) || !empty($court['current_playoff_id']) || !empty($court['current_open_play_id'])) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Finish or cancel the current active match on this court first.']);
+                break;
+            }
+            $prepId = (int)($court['prepared_match_id'] ?? 0);
+            if (!$prepId) {
+                http_response_code(400);
+                echo json_encode(['error' => 'No prepared match on this court.']);
+                break;
+            }
+
+            $mStmt = $pdo->prepare("SELECT * FROM matches WHERE id = ? AND user_id = ? AND status = 'pending' LIMIT 1");
+            $mStmt->execute([$prepId, $userId]);
+            $match = $mStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$match) {
+                $pdo->prepare("UPDATE courts SET prepared_match_id = NULL WHERE id = ? AND user_id = ?")->execute([$courtId, $userId]);
+                http_response_code(400);
+                echo json_encode(['error' => 'Prepared match was already played or removed.']);
+                break;
+            }
+
+            // Ensure neither team is currently playing on another court
+            $busyChk = $pdo->prepare("
+                SELECT COUNT(*) FROM matches
+                WHERE user_id = ? AND status = 'in_progress'
+                  AND (team1_id IN (?, ?) OR team2_id IN (?, ?))
+            ");
+            $busyChk->execute([$userId, $match['team1_id'], $match['team2_id'], $match['team1_id'], $match['team2_id']]);
+            if ((int)$busyChk->fetchColumn() > 0) {
+                http_response_code(400);
+                echo json_encode(['error' => 'One of the prepared teams is still playing on another court.']);
+                break;
+            }
+
+            $pdo->prepare("UPDATE matches SET status = 'in_progress', court_id = ? WHERE id = ? AND user_id = ?")
+                ->execute([$courtId, $prepId, $userId]);
+            $pdo->prepare("UPDATE courts SET current_match_id = ?, prepared_match_id = NULL, current_playoff_id = NULL, current_open_play_id = NULL, status = 'in_use' WHERE id = ? AND user_id = ?")
+                ->execute([$prepId, $courtId, $userId]);
+
+            echo json_encode(['message' => "Prepared match is now PLAYING on Court {$court['name']}!"]);
+            break;
+        }
+
+        if ($action === 'cancel_prepared') {
+            $courtId = (int)($data['court_id'] ?? 0);
+            if (!$courtId) { http_response_code(400); echo json_encode(['error' => 'court_id is required']); break; }
+            $pdo->prepare("UPDATE courts SET prepared_match_id = NULL WHERE id = ? AND user_id = ?")->execute([$courtId, $userId]);
+            echo json_encode(['message' => 'Prepared match removed from court.']);
             break;
         }
 
@@ -232,7 +378,7 @@ switch ($method) {
             }
 
             $pdo->prepare("UPDATE matches SET status = 'in_progress', court_id = ? WHERE id = ? AND user_id = ?")->execute([$courtId, $matchId, $userId]);
-            $pdo->prepare("UPDATE courts SET current_match_id = ?, current_playoff_id = NULL, status = 'in_use' WHERE id = ? AND user_id = ?")->execute([$matchId, $courtId, $userId]);
+            $pdo->prepare("UPDATE courts SET current_match_id = ?, current_playoff_id = NULL, prepared_match_id = CASE WHEN prepared_match_id = ? THEN NULL ELSE prepared_match_id END, status = 'in_use' WHERE id = ? AND user_id = ?")->execute([$matchId, $matchId, $courtId, $userId]);
             echo json_encode(['message' => 'Match started on court!']);
             break;
         }

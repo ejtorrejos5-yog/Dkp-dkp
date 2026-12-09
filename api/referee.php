@@ -442,7 +442,12 @@ if ($method === 'POST') {
             // Advance winner / loser to next playoff round
             $cat = $pm['category'];
             $mNum = (int)$pm['match_number'];
-            if ($pm['round'] === 'quarterfinals') {
+            if ($pm['round'] === 'round_of_16') {
+                $targetQf = (int)ceil($mNum / 2);
+                $col = ($mNum % 2 === 1) ? 'team1_id' : 'team2_id';
+                $pdo->prepare("UPDATE playoffs SET $col = ? WHERE user_id = ? AND category = ? AND round = 'quarterfinals' AND match_number = ?")
+                    ->execute([$winnerId, $userId, $cat, $targetQf]);
+            } elseif ($pm['round'] === 'quarterfinals') {
                 $targetSf = ($mNum <= 2) ? 1 : 2;
                 $col = ($mNum % 2 === 1) ? 'team1_id' : 'team2_id';
                 $pdo->prepare("UPDATE playoffs SET $col = ? WHERE user_id = ? AND category = ? AND round = 'semifinals' AND match_number = ?")

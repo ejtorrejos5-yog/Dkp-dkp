@@ -579,69 +579,97 @@ switch ($method) {
 
     case 'POST':
         if ($action === 'generate') {
-            // Generate round robin matches for a bracket & category
+            // Generate round robin matches for a single bracket OR all brackets ('all')
             $data = json_decode(file_get_contents('php://input'), true);
             $bracketId = $data['bracket_id'] ?? null;
             $category  = !empty($data['category']) ? $data['category'] : 'mens_doubles';
             if (!$bracketId) {
                 http_response_code(400);
-                echo json_encode(['error' => 'Bracket ID is required']);
-                break;
-            }
-            
-            // Check game limit
-            $limitStmt = $pdo->prepare("SELECT game_limit FROM brackets WHERE id = ?");
-            $limitStmt->execute([$bracketId]);
-            $bracket = $limitStmt->fetch(PDO::FETCH_ASSOC);
-            $gameLimit = $bracket['game_limit'];
-
-            // Get active teams in bracket & category for this user
-            $stmt = $pdo->prepare("SELECT id FROM teams WHERE user_id = ? AND bracket_id = ? AND category = ? AND is_checked_in = 1 AND is_checked_out = 0 ORDER BY id");
-            $stmt->execute([$userId, $bracketId, $category]);
-            $teams = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-            if (count($teams) < 2) {
-                http_response_code(400);
-                echo json_encode(['error' => 'Need at least 2 teams in this category & bracket to generate matches']);
+                echo json_encode(['error' => 'Bracket selection is required']);
                 break;
             }
 
-            // Delete existing pending matches for this user, bracket & category
-            $pdo->prepare("DELETE FROM matches WHERE user_id = ? AND bracket_id = ? AND category = ? AND status = 'pending'")->execute([$userId, $bracketId, $category]);
+            if ($bracketId === 'all') {
+                $targetBrackets = $pdo->query("SELECT id, name, game_limit FROM brackets ORDER BY name, id")->fetchAll(PDO::FETCH_ASSOC);
+            } else {
+                $limitStmt = $pdo->prepare("SELECT id, name, game_limit FROM brackets WHERE id = ?");
+                $limitStmt->execute([$bracketId]);
+                $bRow = $limitStmt->fetch(PDO::FETCH_ASSOC);
+                $targetBrackets = $bRow ? [$bRow] : [];
+            }
 
-            // Generate round robin combinations
+            if (empty($targetBrackets)) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Bracket not found']);
+                break;
+            }
+
+            $teamsStmt = $pdo->prepare("SELECT id FROM teams WHERE user_id = ? AND bracket_id = ? AND category = ? AND is_checked_in = 1 AND is_checked_out = 0 ORDER BY id");
+            $delStmt   = $pdo->prepare("DELETE FROM matches WHERE user_id = ? AND bracket_id = ? AND category = ? AND status = 'pending'");
+            $existStmt = $pdo->prepare("
+                SELECT COUNT(*) FROM matches 
+                WHERE user_id = ? AND bracket_id = ? AND category = ?
+                AND ((team1_id = ? AND team2_id = ?) OR (team1_id = ? AND team2_id = ?))
+                AND status IN ('completed', 'in_progress')
+            ");
+            $countStmt = $pdo->prepare("
+                SELECT COUNT(*) FROM matches 
+                WHERE user_id = ? AND (team1_id = ? OR team2_id = ?) 
+                AND status IN ('completed', 'in_progress')
+            ");
+            $insertStmt = $pdo->prepare("INSERT INTO matches (user_id, bracket_id, team1_id, team2_id, category) VALUES (?, ?, ?, ?, ?)");
+
             $matchesCreated = 0;
-            for ($i = 0; $i < count($teams); $i++) {
-                for ($j = $i + 1; $j < count($teams); $j++) {
-                    $existStmt = $pdo->prepare("
-                        SELECT COUNT(*) FROM matches 
-                        WHERE user_id = ? AND bracket_id = ? AND category = ?
-                        AND ((team1_id = ? AND team2_id = ?) OR (team1_id = ? AND team2_id = ?))
-                        AND status IN ('completed', 'in_progress')
-                    ");
-                    $existStmt->execute([$userId, $bracketId, $category, $teams[$i], $teams[$j], $teams[$j], $teams[$i]]);
-                    
-                    if ($existStmt->fetchColumn() == 0) {
-                        $countStmt = $pdo->prepare("
-                            SELECT COUNT(*) FROM matches 
-                            WHERE user_id = ? AND (team1_id = ? OR team2_id = ?) 
-                            AND status IN ('completed', 'in_progress')
-                        ");
-                        $countStmt->execute([$userId, $teams[$i], $teams[$i]]);
-                        $team1Games = $countStmt->fetchColumn();
-                        
-                        $countStmt->execute([$userId, $teams[$j], $teams[$j]]);
-                        $team2Games = $countStmt->fetchColumn();
+            $bracketsProcessed = 0;
 
-                        if ((int)$gameLimit === 0 || ($team1Games < $gameLimit && $team2Games < $gameLimit)) {
-                            $insertStmt = $pdo->prepare("INSERT INTO matches (user_id, bracket_id, team1_id, team2_id, category) VALUES (?, ?, ?, ?, ?)");
-                            $insertStmt->execute([$userId, $bracketId, $teams[$i], $teams[$j], $category]);
-                            $matchesCreated++;
+            foreach ($targetBrackets as $bRow) {
+                $bId = (int)$bRow['id'];
+                $gameLimit = (int)$bRow['game_limit'];
+
+                $teamsStmt->execute([$userId, $bId, $category]);
+                $teams = $teamsStmt->fetchAll(PDO::FETCH_COLUMN);
+
+                if (count($teams) < 2) {
+                    if ($bracketId !== 'all') {
+                        http_response_code(400);
+                        echo json_encode(['error' => 'Need at least 2 checked-in teams in this category & bracket to generate matches']);
+                        exit;
+                    }
+                    continue;
+                }
+
+                $bracketsProcessed++;
+                $delStmt->execute([$userId, $bId, $category]);
+
+                for ($i = 0; $i < count($teams); $i++) {
+                    for ($j = $i + 1; $j < count($teams); $j++) {
+                        $existStmt->execute([$userId, $bId, $category, $teams[$i], $teams[$j], $teams[$j], $teams[$i]]);
+                        if ($existStmt->fetchColumn() == 0) {
+                            $countStmt->execute([$userId, $teams[$i], $teams[$i]]);
+                            $team1Games = $countStmt->fetchColumn();
+
+                            $countStmt->execute([$userId, $teams[$j], $teams[$j]]);
+                            $team2Games = $countStmt->fetchColumn();
+
+                            if ($gameLimit === 0 || ($team1Games < $gameLimit && $team2Games < $gameLimit)) {
+                                $insertStmt->execute([$userId, $bId, $teams[$i], $teams[$j], $category]);
+                                $matchesCreated++;
+                            }
                         }
                     }
                 }
             }
-            echo json_encode(['message' => "$matchesCreated matches generated", 'count' => $matchesCreated]);
+
+            if ($bracketsProcessed === 0) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Need at least 2 checked-in teams in at least one bracket to generate matches']);
+                break;
+            }
+
+            $msg = $bracketId === 'all'
+                ? "$matchesCreated matches generated across $bracketsProcessed bracket(s)!"
+                : "$matchesCreated matches generated";
+            echo json_encode(['message' => $msg, 'count' => $matchesCreated]);
             break;
         }
 

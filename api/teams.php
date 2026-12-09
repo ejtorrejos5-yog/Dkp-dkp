@@ -75,6 +75,39 @@ switch ($method) {
             echo json_encode(['message' => 'Team checked in to active bracket!']);
             break;
         }
+        if ($action === 'transfer_bracket') {
+            $newBracketId = (int)($data['bracket_id'] ?? 0);
+            if (!$newBracketId) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Target bracket is required']);
+                break;
+            }
+            $bChk = $pdo->prepare("SELECT id, name FROM brackets WHERE id = ? LIMIT 1");
+            $bChk->execute([$newBracketId]);
+            $bRow = $bChk->fetch(PDO::FETCH_ASSOC);
+            if (!$bRow) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Target bracket not found']);
+                break;
+            }
+            // Prevent transferring while currently playing on a court
+            $busyChk = $pdo->prepare("SELECT COUNT(*) FROM matches WHERE user_id = ? AND status = 'in_progress' AND (team1_id = ? OR team2_id = ?)");
+            $busyChk->execute([$userId, $data['id'], $data['id']]);
+            if ((int)$busyChk->fetchColumn() > 0) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Finish or cancel this pair\'s active court match before transferring brackets.']);
+                break;
+            }
+
+            $pdo->prepare("UPDATE teams SET bracket_id = ? WHERE id = ? AND user_id = ?")
+                ->execute([$newBracketId, $data['id'], $userId]);
+            // Remove unplayed pending matches from their old bracket
+            $pdo->prepare("DELETE FROM matches WHERE user_id = ? AND status = 'pending' AND (team1_id = ? OR team2_id = ?)")
+                ->execute([$userId, $data['id'], $data['id']]);
+
+            echo json_encode(['message' => "Transferred to Bracket {$bRow['name']}!"]);
+            break;
+        }
         if ($action === 'restore') {
             $stmt = $pdo->prepare("UPDATE teams SET is_checked_out = 0, checked_out_at = NULL, is_checked_in = 1 WHERE id = ? AND user_id = ?");
             $stmt->execute([$data['id'], $userId]);

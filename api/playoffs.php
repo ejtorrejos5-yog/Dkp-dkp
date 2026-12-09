@@ -169,7 +169,7 @@ switch ($method) {
             LEFT JOIN teams tw ON p.winner_team_id = tw.id
             LEFT JOIN courts c ON p.court_id = c.id
             WHERE p.user_id = ? AND p.category = ?
-            ORDER BY FIELD(p.round, 'quarterfinals', 'semifinals', 'finals', 'third_place'), p.match_number ASC
+            ORDER BY FIELD(p.round, 'round_of_16', 'quarterfinals', 'semifinals', 'finals', 'third_place'), p.match_number ASC
         ");
         $stmt->execute([$userId, $category]);
         $matches = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -202,10 +202,11 @@ switch ($method) {
         $allQualifiers = [];
         $seenTeamIds = [];
         $openingRound = null;
-        foreach ($matches as $m) {
-            if ($m['round'] === 'quarterfinals') { $openingRound = 'quarterfinals'; break; }
+        foreach (['round_of_16', 'quarterfinals', 'semifinals', 'finals'] as $rCheck) {
+            foreach ($matches as $m) {
+                if ($m['round'] === $rCheck) { $openingRound = $rCheck; break 2; }
+            }
         }
-        if (!$openingRound && count($matches) > 0) $openingRound = 'semifinals';
 
         if ($openingRound) {
             foreach ($matches as $m) {
@@ -339,7 +340,109 @@ switch ($method) {
                 return $selectedByBracket[$bracket][$index] ?? null;
             };
 
-            if (count($activeBrackets) === 2 && count($selectedByBracket[$activeBrackets[0]]) === 4 && count($selectedByBracket[$activeBrackets[1]]) === 4) {
+            // 9 to 16 qualifiers -> Round of 16 -> Quarterfinals -> Semifinals -> Finals & 3rd Place
+            if ($totalQualified > 8) {
+                if (count($activeBrackets) === 8 && max(array_map('count', $selectedByBracket)) <= 2) {
+                    // 8-Bracket Mirror Crossover: A vs H, B vs G, C vs F, D vs E (same-bracket #1 & #2 on opposite halves)
+                    [$b1, $b2, $b3, $b4, $b5, $b6, $b7, $b8] = $activeBrackets;
+                    $r16Pairs = [
+                        // Top Half -> QF1 & QF2 -> SF1
+                        [1, $seedItem($b1, 0)['team_id'] ?? null, $seedItem($b8, 1)['team_id'] ?? null, "{$b1}1", isset($selectedByBracket[$b8][1]) ? "{$b8}2" : 'BYE'],
+                        [2, $seedItem($b4, 0)['team_id'] ?? null, $seedItem($b5, 1)['team_id'] ?? null, "{$b4}1", isset($selectedByBracket[$b5][1]) ? "{$b5}2" : 'BYE'],
+                        [3, $seedItem($b2, 0)['team_id'] ?? null, $seedItem($b7, 1)['team_id'] ?? null, "{$b2}1", isset($selectedByBracket[$b7][1]) ? "{$b7}2" : 'BYE'],
+                        [4, $seedItem($b3, 0)['team_id'] ?? null, $seedItem($b6, 1)['team_id'] ?? null, "{$b3}1", isset($selectedByBracket[$b6][1]) ? "{$b6}2" : 'BYE'],
+                        // Bottom Half -> QF3 & QF4 -> SF2
+                        [5, $seedItem($b5, 0)['team_id'] ?? null, $seedItem($b4, 1)['team_id'] ?? null, "{$b5}1", isset($selectedByBracket[$b4][1]) ? "{$b4}2" : 'BYE'],
+                        [6, $seedItem($b8, 0)['team_id'] ?? null, $seedItem($b1, 1)['team_id'] ?? null, "{$b8}1", isset($selectedByBracket[$b1][1]) ? "{$b1}2" : 'BYE'],
+                        [7, $seedItem($b6, 0)['team_id'] ?? null, $seedItem($b3, 1)['team_id'] ?? null, "{$b6}1", isset($selectedByBracket[$b3][1]) ? "{$b3}2" : 'BYE'],
+                        [8, $seedItem($b7, 0)['team_id'] ?? null, $seedItem($b2, 1)['team_id'] ?? null, "{$b7}1", isset($selectedByBracket[$b2][1]) ? "{$b2}2" : 'BYE'],
+                    ];
+                } elseif (count($activeBrackets) === 4 && max(array_map('count', $selectedByBracket)) <= 4) {
+                    // 4-Bracket Top-4 Crossover: A vs D and B vs C
+                    [$b1, $b2, $b3, $b4] = $activeBrackets;
+                    $sOrBye = fn($br, $idx) => isset($selectedByBracket[$br][$idx]) ? "{$br}" . ($idx + 1) : 'BYE';
+                    $r16Pairs = [
+                        [1, $seedItem($b1, 0)['team_id'] ?? null, $seedItem($b4, 3)['team_id'] ?? null, "{$b1}1", $sOrBye($b4, 3)],
+                        [2, $seedItem($b2, 1)['team_id'] ?? null, $seedItem($b3, 2)['team_id'] ?? null, $sOrBye($b2, 1), $sOrBye($b3, 2)],
+                        [3, $seedItem($b2, 0)['team_id'] ?? null, $seedItem($b3, 3)['team_id'] ?? null, "{$b2}1", $sOrBye($b3, 3)],
+                        [4, $seedItem($b1, 1)['team_id'] ?? null, $seedItem($b4, 2)['team_id'] ?? null, $sOrBye($b1, 1), $sOrBye($b4, 2)],
+                        [5, $seedItem($b3, 0)['team_id'] ?? null, $seedItem($b2, 3)['team_id'] ?? null, "{$b3}1", $sOrBye($b2, 3)],
+                        [6, $seedItem($b4, 1)['team_id'] ?? null, $seedItem($b1, 2)['team_id'] ?? null, $sOrBye($b4, 1), $sOrBye($b1, 2)],
+                        [7, $seedItem($b4, 0)['team_id'] ?? null, $seedItem($b1, 3)['team_id'] ?? null, "{$b4}1", $sOrBye($b1, 3)],
+                        [8, $seedItem($b3, 1)['team_id'] ?? null, $seedItem($b2, 2)['team_id'] ?? null, $sOrBye($b3, 1), $sOrBye($b2, 2)],
+                    ];
+                } else {
+                    // General tiered 16-slot seeding across active brackets
+                    $tiered = [];
+                    $maxLen = max(array_map('count', $selectedByBracket));
+                    for ($rank = 0; $rank < $maxLen; $rank++) {
+                        foreach ($activeBrackets as $bName) {
+                            if (isset($selectedByBracket[$bName][$rank])) {
+                                $tiered[] = $selectedByBracket[$bName][$rank];
+                            }
+                        }
+                    }
+                    $slots = array_pad(array_slice($tiered, 0, 16), 16, null);
+                    $mk16 = fn($idx, $fb) => [$slots[$idx]['team_id'] ?? null, $slots[$idx]['seed'] ?? $fb];
+                    [$t1,$s1]   = $mk16(0,'S1');  [$t16,$s16] = $mk16(15,'BYE');
+                    [$t8,$s8]   = $mk16(7,'S8');  [$t9,$s9]   = $mk16(8,'BYE');
+                    [$t4,$s4]   = $mk16(3,'S4');  [$t13,$s13] = $mk16(12,'BYE');
+                    [$t5,$s5]   = $mk16(4,'S5');  [$t12,$s12] = $mk16(11,'BYE');
+                    [$t2,$s2]   = $mk16(1,'S2');  [$t15,$s15] = $mk16(14,'BYE');
+                    [$t7,$s7]   = $mk16(6,'S7');  [$t10,$s10] = $mk16(9,'BYE');
+                    [$t3,$s3]   = $mk16(2,'S3');  [$t14,$s14] = $mk16(13,'BYE');
+                    [$t6,$s6]   = $mk16(5,'S6');  [$t11,$s11] = $mk16(10,'BYE');
+                    $r16Pairs = [
+                        [1, $t1, $t16, $s1, $s16],
+                        [2, $t8, $t9,  $s8, $s9],
+                        [3, $t4, $t13, $s4, $s13],
+                        [4, $t5, $t12, $s5, $s12],
+                        [5, $t2, $t15, $s2, $s15],
+                        [6, $t7, $t10, $s7, $s10],
+                        [7, $t3, $t14, $s3, $s14],
+                        [8, $t6, $t11, $s6, $s11],
+                    ];
+                }
+
+                $qfAuto = [1 => [null, null], 2 => [null, null], 3 => [null, null], 4 => [null, null]];
+                $insR16Bye = $pdo->prepare("INSERT INTO playoffs (user_id, round, match_number, team1_id, team2_id, team1_seed, team2_seed, winner_team_id, status, category) VALUES (?, 'round_of_16', ?, ?, ?, ?, ?, ?, 'completed', ?)");
+
+                foreach ($r16Pairs as $p) {
+                    [$mNum, $pT1, $pT2, $pS1, $pS2] = $p;
+                    if (($pT1 && !$pT2 && $pS2 === 'BYE') || (!$pT1 && $pT2 && $pS1 === 'BYE')) {
+                        $byeWinner = $pT1 ?: $pT2;
+                        $insR16Bye->execute([$userId, $mNum, $pT1, $pT2, $pS1, $pS2, $byeWinner, $category]);
+                        $targetQf = (int)ceil($mNum / 2);
+                        $slotIdx  = ($mNum % 2 === 1) ? 0 : 1;
+                        $qfAuto[$targetQf][$slotIdx] = $byeWinner;
+                    } else {
+                        $ins->execute([$userId, 'round_of_16', $mNum, $pT1, $pT2, $pS1, $pS2, $category]);
+                    }
+                }
+
+                $ins->execute([$userId, 'quarterfinals', 1, $qfAuto[1][0], $qfAuto[1][1], 'W-R16-1', 'W-R16-2', $category]);
+                $ins->execute([$userId, 'quarterfinals', 2, $qfAuto[2][0], $qfAuto[2][1], 'W-R16-3', 'W-R16-4', $category]);
+                $ins->execute([$userId, 'quarterfinals', 3, $qfAuto[3][0], $qfAuto[3][1], 'W-R16-5', 'W-R16-6', $category]);
+                $ins->execute([$userId, 'quarterfinals', 4, $qfAuto[4][0], $qfAuto[4][1], 'W-R16-7', 'W-R16-8', $category]);
+                $ins->execute([$userId, 'semifinals', 1, null, null, 'W-QF1', 'W-QF2', $category]);
+                $ins->execute([$userId, 'semifinals', 2, null, null, 'W-QF3', 'W-QF4', $category]);
+                $ins->execute([$userId, 'finals', 1, null, null, 'W-SF1', 'W-SF2', $category]);
+                $ins->execute([$userId, 'third_place', 1, null, null, 'L-SF1', 'L-SF2', $category]);
+
+                echo json_encode(['message' => "Round of 16 elimination bracket generated ($totalQualified qualifiers with crossover seeding)!"]);
+                break;
+            }
+
+            if (count($activeBrackets) === 8 && max(array_map('count', $selectedByBracket)) === 1) {
+                // 8 brackets x Top 1 (8 qualifiers) -> Crossover Quarterfinals: A1 vs H1, D1 vs E1, B1 vs G1, C1 vs F1
+                [$b1, $b2, $b3, $b4, $b5, $b6, $b7, $b8] = $activeBrackets;
+                $qfPairs = [
+                    [1, $seedItem($b1, 0)['team_id'] ?? null, $seedItem($b8, 0)['team_id'] ?? null, "{$b1}1", "{$b8}1"],
+                    [2, $seedItem($b4, 0)['team_id'] ?? null, $seedItem($b5, 0)['team_id'] ?? null, "{$b4}1", "{$b5}1"],
+                    [3, $seedItem($b2, 0)['team_id'] ?? null, $seedItem($b7, 0)['team_id'] ?? null, "{$b2}1", "{$b7}1"],
+                    [4, $seedItem($b3, 0)['team_id'] ?? null, $seedItem($b6, 0)['team_id'] ?? null, "{$b3}1", "{$b6}1"],
+                ];
+            } elseif (count($activeBrackets) === 2 && count($selectedByBracket[$activeBrackets[0]]) === 4 && count($selectedByBracket[$activeBrackets[1]]) === 4) {
                 $b1 = $activeBrackets[0];
                 $b2 = $activeBrackets[1];
                 $qfPairs = [
@@ -348,13 +451,14 @@ switch ($method) {
                     [3, $seedItem($b2, 0)['team_id'], $seedItem($b1, 3)['team_id'], "{$b2}1", "{$b1}4"],
                     [4, $seedItem($b1, 1)['team_id'], $seedItem($b2, 2)['team_id'], "{$b1}2", "{$b2}3"],
                 ];
-            } elseif (count($activeBrackets) === 4 && count($selectedByBracket[$activeBrackets[0]]) === 2 && count($selectedByBracket[$activeBrackets[1]]) === 2 && count($selectedByBracket[$activeBrackets[2]]) === 2 && count($selectedByBracket[$activeBrackets[3]]) === 2) {
+            } elseif (count($activeBrackets) === 4 && max(array_map('count', $selectedByBracket)) <= 2) {
+                // Crossover Quarterfinals: A vs D and B vs C (opposite halves so same-bracket teams only meet in Finals)
                 [$b1, $b2, $b3, $b4] = $activeBrackets;
                 $qfPairs = [
-                    [1, $seedItem($b1, 0)['team_id'], $seedItem($b2, 1)['team_id'], "{$b1}1", "{$b2}2"],
-                    [2, $seedItem($b3, 0)['team_id'], $seedItem($b4, 1)['team_id'], "{$b3}1", "{$b4}2"],
-                    [3, $seedItem($b2, 0)['team_id'], $seedItem($b1, 1)['team_id'], "{$b2}1", "{$b1}2"],
-                    [4, $seedItem($b4, 0)['team_id'], $seedItem($b3, 1)['team_id'], "{$b4}1", "{$b3}2"],
+                    [1, $seedItem($b1, 0)['team_id'] ?? null, $seedItem($b4, 1)['team_id'] ?? null, "{$b1}1", isset($selectedByBracket[$b4][1]) ? "{$b4}2" : 'BYE'],
+                    [2, $seedItem($b2, 0)['team_id'] ?? null, $seedItem($b3, 1)['team_id'] ?? null, "{$b2}1", isset($selectedByBracket[$b3][1]) ? "{$b3}2" : 'BYE'],
+                    [3, $seedItem($b3, 0)['team_id'] ?? null, $seedItem($b2, 1)['team_id'] ?? null, "{$b3}1", isset($selectedByBracket[$b2][1]) ? "{$b2}2" : 'BYE'],
+                    [4, $seedItem($b4, 0)['team_id'] ?? null, $seedItem($b1, 1)['team_id'] ?? null, "{$b4}1", isset($selectedByBracket[$b1][1]) ? "{$b1}2" : 'BYE'],
                 ];
             } else {
                 // Tiered seeding across active brackets: all #1s, then #2s, #3s, etc.
@@ -471,7 +575,12 @@ switch ($method) {
             $num   = (int)$match['match_number'];
             $cat   = $match['category'] ?? 'mens_doubles';
 
-            if ($round === 'quarterfinals') {
+            if ($round === 'round_of_16') {
+                $targetQf = (int)ceil($num / 2);
+                $col = ($num % 2 === 1) ? 'team1_id' : 'team2_id';
+                $pdo->prepare("UPDATE playoffs SET $col = ? WHERE user_id = ? AND round = 'quarterfinals' AND match_number = ? AND category = ?")
+                    ->execute([$winnerId, $userId, $targetQf, $cat]);
+            } elseif ($round === 'quarterfinals') {
                 if ($num === 1) {
                     $pdo->prepare("UPDATE playoffs SET team1_id = ? WHERE user_id = ? AND round = 'semifinals' AND match_number = 1 AND category = ?")->execute([$winnerId, $userId, $cat]);
                 } elseif ($num === 2) {
