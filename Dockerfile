@@ -1,8 +1,8 @@
 FROM php:8.2-apache
 
-# Install PDO MySQL, MySQLi, and built-in MariaDB server (fallback when no external DB_HOST is set)
+# Install CA certificates (required for TLS to TiDB Cloud / cloud MySQL), PDO MySQL, MySQLi, and built-in MariaDB fallback
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends mariadb-server \
+    && apt-get install -y --no-install-recommends ca-certificates mariadb-server \
     && rm -rf /var/lib/apt/lists/* \
     && docker-php-ext-install pdo pdo_mysql mysqli \
     && a2enmod rewrite

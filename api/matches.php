@@ -543,7 +543,7 @@ switch ($method) {
                     JOIN brackets b ON t.bracket_id = b.id
                     LEFT JOIN matches m ON (m.team1_id = t.id OR m.team2_id = t.id)
                     WHERE t.id = ?
-                    GROUP BY t.id
+                    GROUP BY t.id, t.player1, t.player2, b.game_limit
                 ");
                 $stmt->execute([$teamId]);
                 echo json_encode($stmt->fetch(PDO::FETCH_ASSOC));

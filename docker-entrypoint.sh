@@ -4,8 +4,8 @@ set -e
 # Update Apache port to match $PORT (Render/Railway)
 sed -i "s/80/${PORT:-80}/g" /etc/apache2/ports.conf /etc/apache2/sites-available/000-default.conf
 
-# If no external DB_HOST / MYSQLHOST / DATABASE_URL / MYSQL_URL is provided, start built-in MariaDB on TCP 127.0.0.1:3306
-if [ -z "$DB_HOST" ] && [ -z "$MYSQLHOST" ] && [ -z "$DATABASE_URL" ] && [ -z "$MYSQL_URL" ]; then
+# If no external DB host/URL (TiDB Cloud / MySQL) is provided, start built-in MariaDB on TCP 127.0.0.1:3306
+if [ -z "$DB_HOST" ] && [ -z "$MYSQLHOST" ] && [ -z "$TIDB_HOST" ] && [ -z "$DATABASE_URL" ] && [ -z "$MYSQL_URL" ] && [ -z "$TIDB_URL" ]; then
     echo "Starting built-in MariaDB server..."
     mkdir -p /run/mysqld
     chown -R mysql:mysql /run/mysqld
