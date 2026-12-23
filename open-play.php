@@ -192,6 +192,7 @@ body {
 </style>
 </head>
 <body>
+<?php $dkpLoaderMsg = 'Loading Open Play Courts…'; include __DIR__ . '/config/loader.php'; ?>
 
 <header class="site-header">
   <div class="site-header-inner">

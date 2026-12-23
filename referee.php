@@ -289,6 +289,7 @@ body {
 </style>
 </head>
 <body>
+<?php $dkpLoaderMsg = 'Connecting to Mobile Scorer…'; include __DIR__ . '/config/loader.php'; ?>
 
 <div class="topbar">
   <div class="topbar-left">

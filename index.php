@@ -1288,21 +1288,26 @@ body::before {
 #confirm-body  { color: var(--txt-secondary); font-size: 0.875rem; margin-bottom: 20px; line-height: 1.6; }
 
 /* ═══════════════════════════════════════════
-   LOADING SPINNER
+   LOADING SPINNER (DKP NEON)
 ═══════════════════════════════════════════ */
 .spinner {
-  width: 20px; height: 20px;
-  border: 2px solid rgba(255,255,255,0.2);
-  border-top-color: white;
+  width: 34px; height: 34px;
   border-radius: 50%;
-  animation: spin 0.7s linear infinite;
+  border: 3px solid rgba(244,114,182,0.16);
+  border-top-color: #ec008c;
+  border-right-color: #60a5fa;
+  box-shadow: 0 0 18px rgba(236,0,140,0.28);
+  animation: spin 0.72s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .loading-state {
   display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 48px 20px; gap: 12px;
-  color: var(--txt-muted);
+  justify-content: center; padding: 48px 20px; gap: 14px;
+  color: var(--txt-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.4px;
 }
 
 /* ═══════════════════════════════════════════
@@ -1707,6 +1712,7 @@ body::before {
 </style>
 </head>
 <body>
+<?php $dkpLoaderMsg = 'Loading Tournament Dashboard…'; include __DIR__ . '/config/loader.php'; ?>
 
 <!-- ═══ HEADER ═══ -->
 <header class="site-header">

@@ -228,6 +228,7 @@ body {
 </style>
 </head>
 <body>
+<?php $dkpLoaderMsg = 'Loading Sign In…'; include __DIR__ . '/config/loader.php'; ?>
 
 <div class="auth-card">
   <div class="logo-header">

@@ -484,6 +484,7 @@ a { color: inherit; text-decoration: none; }
 </style>
 </head>
 <body>
+<?php $dkpLoaderMsg = 'Welcome to Dinking Problems…'; include __DIR__ . '/config/loader.php'; ?>
 
 <header class="nav-wrap">
   <div class="container">
@@ -787,10 +788,6 @@ async function installPhoneApp() {
 function closePhoneInstallModal() {
   const modal = document.getElementById('phoneInstallModal');
   if (modal) modal.style.display = 'none';
-}
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
